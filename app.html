@@ -818,7 +818,10 @@ async function verJogo(id) {
   let atletasParaExibir;
   let presencasPresentes;
   if (isFeriasJogo) {
-    atletasParaExibir = atletasDoCamp.filter(a=>a.status==='ativa'||a.status==='ausente');
+    atletasParaExibir = todasAtl.map(a => {
+      const insc = (a.inscricoes||[]).find(i=>i.status==='ativa') || (a.inscricoes||[]).find(i=>i.status==='ausente') || (a.inscricoes||[])[0];
+      return { ...a, tipo: insc?.tipo||'convidada', status: insc?.status||'inativa' };
+    }).sort((a,b)=>a.nome.localeCompare(b.nome));
     presencasPresentes = new Set((j.presencas||j.avulsas||[]).map(a=>String(a.atleta_id||a.id||'')));
   } else {
     atletasParaExibir = avulsasDoCamp;
@@ -1187,8 +1190,8 @@ async function carregarAtletasJogo() {
       idsVistas.add(a.id);
       const inscricoes = a.inscricoes || [];
       // inclui ativas e ausentes (afastadas podem comparecer no jogo de férias)
-      const insc = inscricoes.find(i => i.status === 'ativa') || inscricoes.find(i => i.status === 'ausente');
-      if (insc) todas.push({ ...a, tipo: insc.tipo || 'mensalista', status: insc.status });
+      const insc = inscricoes.find(i => i.status === 'ativa') || inscricoes.find(i => i.status === 'ausente') || inscricoes[0];
+      todas.push({ ...a, tipo: insc?.tipo || 'convidada', status: insc?.status || 'inativa' });
     });
     todas.sort((a, b) => a.nome.localeCompare(b.nome));
     document.getElementById('j-info-ausentes').style.display = 'none';
