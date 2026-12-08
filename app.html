@@ -210,6 +210,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
     <button onclick="showPage('atl')"><span class="ico">👥</span>Atletas</button>
     <button onclick="showPage('camp')"><span class="ico">🏆</span>Campeonatos</button>
     <button onclick="showPage('rest')"><span class="ico">🚫</span>Restrições</button>
+    <div class="nav-section">Novo fluxo</div>
+    <button onclick="showPage('lista')"><span class="ico">📋</span>Lista de Atletas</button>
+    <button onclick="showPage('vigente')"><span class="ico">📅</span>Mês Vigente</button>
+    <button onclick="showPage('jcompleto')"><span class="ico">✏️</span>Jogo Completo</button>
     <div class="nav-footer">
       <div class="nav-user">Logado como<span id="nav-nome-sidebar"></span></div>
       <button class="nav-sair" onclick="logout()">Sair</button>
@@ -393,14 +397,21 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
     <div id="rest-content"><div class="loading">Carregando...</div></div>
   </div>
 
+  <div id="page-lista" class="page"><div class="loading">Carregando...</div></div>
+  <div id="page-vigente" class="page"><div class="loading">Carregando...</div></div>
+  <div id="page-jcompleto" class="page"><div class="loading">Carregando...</div></div>
+
   <!-- mobile bottom nav -->
-  <nav class="nav-bottom">
-    <button class="active" onclick="showPage('dash')"><span class="ico">🏠</span>Início</button>
-    <button onclick="showPage('jogo')"><span class="ico">🏐</span>Jogos</button>
-    <button onclick="showPage('fech')"><span class="ico">💰</span>Cobranças</button>
-    <button onclick="showPage('atl')"><span class="ico">👥</span>Atletas</button>
-    <button onclick="showPage('camp')"><span class="ico">🏆</span>Campeonatos</button>
-    <button onclick="showPage('rest')"><span class="ico">🚫</span>Restrições</button>
+  <nav class="nav-bottom" style="overflow-x:auto;">
+    <button class="active" onclick="showPage('dash')" style="flex-shrink:0;"><span class="ico">🏠</span>Início</button>
+    <button onclick="showPage('jogo')" style="flex-shrink:0;"><span class="ico">🏐</span>Jogos</button>
+    <button onclick="showPage('fech')" style="flex-shrink:0;"><span class="ico">💰</span>Cobranças</button>
+    <button onclick="showPage('atl')" style="flex-shrink:0;"><span class="ico">👥</span>Atletas</button>
+    <button onclick="showPage('camp')" style="flex-shrink:0;"><span class="ico">🏆</span>Camps</button>
+    <button onclick="showPage('rest')" style="flex-shrink:0;"><span class="ico">🚫</span>Restrições</button>
+    <button onclick="showPage('lista')" style="flex-shrink:0;"><span class="ico">📋</span>Atletas+</button>
+    <button onclick="showPage('vigente')" style="flex-shrink:0;"><span class="ico">📅</span>Mês</button>
+    <button onclick="showPage('jcompleto')" style="flex-shrink:0;"><span class="ico">✏️</span>Jogo+</button>
   </nav>
   </div><!-- /main -->
 </div>
@@ -487,7 +498,7 @@ function fecharModal(e) {
 }
 
 // ── NAVEGAÇÃO ─────────────────────────────────────────
-const PAGES = ['dash','jogo','fech','atl','camp','rest'];
+const PAGES = ['dash','jogo','fech','atl','camp','rest','lista','vigente','jcompleto'];
 async function showPage(p) {
   document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));
   document.querySelectorAll('.nav button, .nav-bottom button').forEach(e=>e.classList.remove('active'));
@@ -506,6 +517,9 @@ async function showPage(p) {
   if (p==='atl')  { await carregarAtletas(); setAtlView('grid'); }
   if (p==='camp') carregarCampeonatos();
   if (p==='rest') carregarRestricoes();
+  if (p==='lista') carregarListaAtletas();
+  if (p==='vigente') carregarMesVigente();
+  if (p==='jcompleto') initJogoCompleto();
 }
 
 // ── DASHBOARD ─────────────────────────────────────────
@@ -3311,6 +3325,287 @@ function abrirRelatorio() {
   btn.onclick = function() { window.open("relatorio.php?token="+encodeURIComponent(token)+"&mes="+selMes.value+"&camp="+selCamp.value, "_blank"); };
   mb.appendChild(cb); mb.appendChild(h); mb.appendChild(p); mb.appendChild(row); mb.appendChild(btn);
   document.getElementById("modal-bg").style.display = "flex";
+}
+
+// ── LISTA DE ATLETAS ──────────────────────────────────
+let _listaAtlCache = null;
+async function carregarListaAtletas(force) {
+  const el = document.getElementById('page-lista');
+  el.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <span class="sec" style="margin:0;">Lista de Atletas</span>
+    </div>
+    <input id="lista-busca" type="search" placeholder="Buscar atleta..."
+      style="width:100%;padding:10px 14px;font-size:14px;border:1.5px solid #e8e8e8;border-radius:10px;background:#fafafa;margin-bottom:12px;"
+      oninput="filtrarListaAtletas()">
+    <div id="lista-atletas-content"><div class="loading">Carregando...</div></div>
+  `;
+  if (!_listaAtlCache || force) _listaAtlCache = await api('atletas.php') || [];
+  renderListaAtletas(_listaAtlCache);
+}
+
+function filtrarListaAtletas() {
+  const q = (document.getElementById('lista-busca')?.value||'').toLowerCase();
+  renderListaAtletas((_listaAtlCache||[]).filter(a=>a.nome.toLowerCase().includes(q)));
+}
+
+function renderListaAtletas(lista) {
+  const el = document.getElementById('lista-atletas-content');
+  if (!el) return;
+  if (!lista.length) { el.innerHTML = '<div class="empty"><span>👥</span>Nenhuma atleta encontrada.</div>'; return; }
+  el.innerHTML = lista.map(a => {
+    const camps = (a.inscricoes||[]).filter(i=>i.status==='ativa').map(i=>i.camp_nome||i.campeonato_id).filter(Boolean).join(' · ');
+    return `<div class="card" style="display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:8px;">
+      <div class="av" style="background:#E6F1FB;color:#1a3f8f;width:40px;height:40px;font-size:14px;">${ini(a.nome)}</div>
+      <div style="flex:1;">
+        <div style="font-size:14px;font-weight:600;">${a.nome}</div>
+        <div style="font-size:11px;color:#888;margin-top:2px;">${camps||'Sem campeonato ativo'}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── MÊS VIGENTE ───────────────────────────────────────
+let _vigenteCamps = null;
+let _vigenteAtletas = {};
+let _vigenteAllAtletas = [];
+
+async function carregarMesVigente() {
+  const el = document.getElementById('page-vigente');
+  if (!_vigenteCamps) _vigenteCamps = (await api('campeonatos.php') || []).filter(c=>c.ativo&&c.tipo==='mensal');
+
+  const campOpts = _vigenteCamps.map(c=>`<option value="${c.id}">${c.nome}</option>`).join('');
+  const mesOpts = (() => {
+    const hoje = new Date(); const opts = [];
+    for(let i=0;i<12;i++){
+      const d=new Date(hoje.getFullYear(),hoje.getMonth()-i,1);
+      const v=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+      opts.push(`<option value="${v}"${i===0?' selected':''}>${fmtMes(v)}</option>`);
+    }
+    return opts.join('');
+  })();
+
+  el.innerHTML = `
+    <span class="sec">Mês Vigente — Mensalistas</span>
+    <div class="card" style="margin-bottom:12px;">
+      <div class="inp"><label>Campeonato</label>
+        <select id="vig-camp" onchange="carregarVigenteAtletas()">${campOpts}</select></div>
+      <div class="inp"><label>Mês de referência</label>
+        <select id="vig-mes">${mesOpts}</select></div>
+    </div>
+    <div id="vigente-lista"><div class="loading">Carregando...</div></div>
+    <button class="btn btn-p" onclick="salvarVigente()" style="margin-top:12px;">💾 Salvar mensalistas</button>
+  `;
+  if (_vigenteCamps.length) carregarVigenteAtletas();
+}
+
+async function carregarVigenteAtletas() {
+  const campId = document.getElementById('vig-camp')?.value;
+  if (!campId) return;
+  document.getElementById('vigente-lista').innerHTML = '<div class="loading">Carregando...</div>';
+  const [todasRaw, inscricoes] = await Promise.all([api('atletas.php'), api('inscricoes.php?campeonato_id='+campId)]);
+  _vigenteAllAtletas = (todasRaw||[]).sort((a,b)=>a.nome.localeCompare(b.nome));
+  const mensCurrent = new Set((inscricoes||[]).filter(i=>i.tipo==='mensalista'&&i.status==='ativa').map(i=>String(i.atleta_id)));
+  _vigenteAtletas = {};
+  _vigenteAllAtletas.forEach(a => { _vigenteAtletas[String(a.id)] = mensCurrent.has(String(a.id)); });
+  renderVigenteAtletas();
+}
+
+function renderVigenteAtletas() {
+  const el = document.getElementById('vigente-lista');
+  if (!el) return;
+  if (!_vigenteAllAtletas.length) { el.innerHTML = '<div class="empty"><span>👥</span>Nenhuma atleta.</div>'; return; }
+  el.innerHTML = `<div style="background:white;border:1px solid #eee;border-radius:14px;overflow:hidden;">
+    ${_vigenteAllAtletas.map(a => {
+      const id = String(a.id);
+      const on = _vigenteAtletas[id];
+      return `<div class="row" style="padding:10px 14px;gap:12px;cursor:pointer;" onclick="toggleVigenteAtleta('${id}')">
+        <div class="av" style="background:#E6F1FB;color:#1a3f8f;">${ini(a.nome)}</div>
+        <div style="flex:1;font-size:14px;">${a.nome}</div>
+        <div class="tog ${on?'on':''}" id="vig-tog-${id}" style="pointer-events:none;"></div>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function toggleVigenteAtleta(id) {
+  _vigenteAtletas[id] = !_vigenteAtletas[id];
+  const tog = document.getElementById('vig-tog-'+id);
+  if (tog) tog.classList.toggle('on', _vigenteAtletas[id]);
+}
+
+async function salvarVigente() {
+  const campId = document.getElementById('vig-camp')?.value;
+  if (!campId) return;
+  const addIds = Object.entries(_vigenteAtletas).filter(([,v])=>v).map(([k])=>k);
+  const remIds = Object.entries(_vigenteAtletas).filter(([,v])=>!v).map(([k])=>k);
+  const res = await api('inscricoes.php', 'POST', {campeonato_id: campId, mensalistas_ids: addIds, remover_ids: remIds});
+  if (res?.ok) { alert('Mensalistas salvas!'); _listaAtlCache = null; }
+  else alert('Erro: ' + (res?.erro||'desconhecido'));
+}
+
+// ── JOGO COMPLETO ─────────────────────────────────────
+let _jcAtletas = [];
+let _jcPresentes = [];
+let _jcCamps = null;
+
+async function initJogoCompleto() {
+  const el = document.getElementById('page-jcompleto');
+  if (!_jcCamps) _jcCamps = (await api('campeonatos.php') || []).filter(c=>c.ativo);
+  const campOpts = _jcCamps.map(c=>`<option value="${c.id}">${c.nome}</option>`).join('');
+  const hoje = new Date().toISOString().split('T')[0];
+  el.innerHTML = `
+    <span class="sec">Jogo Completo</span>
+    <div class="card" style="margin-bottom:10px;">
+      <div class="inp"><label>Campeonato</label>
+        <select id="jc-camp" onchange="jcCarregarMensalistas()">${campOpts}</select></div>
+      <div class="inp"><label>Data do jogo</label>
+        <input type="date" id="jc-data" value="${hoje}"></div>
+      <div style="display:flex;gap:8px;">
+        <div class="inp" style="flex:1;"><label>Custo jogo (R$)</label>
+          <input type="number" id="jc-custo" value="262.50" step="0.5"></div>
+        <div class="inp" style="flex:1;"><label>Técnico (R$)</label>
+          <input type="number" id="jc-tecnico" value="300.00" step="0.5"></div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <div class="inp" style="flex:1;"><label>Valor avulsa (R$)</label>
+          <input type="number" id="jc-avulsa" value="55.00" step="0.5"></div>
+        <div class="inp" style="flex:1;"><label>Valor experimental (R$)</label>
+          <input type="number" id="jc-experimental" value="35.00" step="0.5"></div>
+      </div>
+    </div>
+    <div id="jc-bloco-mens" style="display:none;margin-bottom:10px;">
+      <div class="sec">Mensalistas do campeonato</div>
+      <div id="jc-lista-mens" style="background:white;border:1px solid #eee;border-radius:14px;overflow:hidden;"></div>
+    </div>
+    <div class="sec">Presentes no jogo</div>
+    <div id="jc-presentes" style="background:white;border:1px solid #eee;border-radius:14px;overflow:hidden;min-height:40px;margin-bottom:10px;">
+      <div style="padding:14px;font-size:13px;color:#bbb;text-align:center;">Adicione atletas abaixo.</div>
+    </div>
+    <div class="sec">Adicionar atleta</div>
+    <input id="jc-busca" type="search" placeholder="Buscar qualquer atleta..."
+      style="width:100%;padding:10px 14px;font-size:14px;border:1.5px solid #e8e8e8;border-radius:10px;background:#fafafa;margin-bottom:8px;"
+      oninput="jcFiltrar()">
+    <div id="jc-busca-lista" style="background:white;border:1px solid #eee;border-radius:14px;overflow:hidden;"></div>
+    <button class="btn btn-p" onclick="salvarJogoCompleto()" style="margin-top:16px;">💾 Salvar jogo</button>
+  `;
+  _jcPresentes = [];
+  _jcAtletas = await api('atletas.php') || [];
+  jcCarregarMensalistas();
+}
+
+async function jcCarregarMensalistas() {
+  const campId = document.getElementById('jc-camp')?.value;
+  if (!campId) return;
+  _jcPresentes = [];
+  jcRenderPresentes();
+  const inscricoes = await api('inscricoes.php?campeonato_id='+campId) || [];
+  const mensalistas = inscricoes.filter(i=>i.tipo==='mensalista'&&i.status==='ativa');
+  const blocoMens = document.getElementById('jc-bloco-mens');
+  const listaMens = document.getElementById('jc-lista-mens');
+  if (!blocoMens || !listaMens) return;
+  if (!mensalistas.length) { blocoMens.style.display='none'; return; }
+  blocoMens.style.display = 'block';
+  listaMens.innerHTML = mensalistas.map(m =>
+    `<div class="row" style="padding:10px 14px;gap:12px;">
+      <div class="av" style="background:#E6F1FB;color:#1a3f8f;">${ini(m.nome)}</div>
+      <div style="flex:1;font-size:14px;">${m.nome}</div>
+      <div style="font-size:11px;background:#E6F1FB;color:#1a3f8f;padding:3px 10px;border-radius:20px;font-weight:700;">mensalista ✓</div>
+    </div>`
+  ).join('');
+}
+
+function jcFiltrar() {
+  const q = (document.getElementById('jc-busca')?.value||'').toLowerCase();
+  const el = document.getElementById('jc-busca-lista');
+  if (!q) { el.innerHTML = ''; return; }
+  const presIds = new Set(_jcPresentes.map(p=>String(p.id)));
+  const filtered = _jcAtletas.filter(a=>!presIds.has(String(a.id))&&a.nome.toLowerCase().includes(q)).slice(0,10);
+  if (!filtered.length) { el.innerHTML = '<div style="padding:12px 14px;font-size:13px;color:#bbb;">Nenhuma atleta encontrada.</div>'; return; }
+  el.innerHTML = filtered.map(a => {
+    const insc = (a.inscricoes||[]).find(i=>i.status==='ativa');
+    const campLabel = insc ? (insc.camp_nome||'') : '';
+    const esc = a.nome.replace(/'/g,"\\'");
+    return `<div class="row" style="padding:10px 14px;gap:12px;cursor:pointer;" onclick="jcAdicionarAtleta('${a.id}','${esc}')">
+      <div class="av" style="background:#f0f0f4;color:#555;">${ini(a.nome)}</div>
+      <div style="flex:1;"><div style="font-size:14px;">${a.nome}</div>
+        ${campLabel?`<div style="font-size:11px;color:#aaa;">${campLabel}</div>`:''}
+      </div>
+      <div style="font-size:22px;color:#1a3f8f;font-weight:300;">+</div>
+    </div>`;
+  }).join('');
+}
+
+function jcAdicionarAtleta(id, nome) {
+  const existing = document.getElementById('jc-picker');
+  if (existing) existing.remove();
+  const esc = nome.replace(/'/g,"\\'");
+  const picker = document.createElement('div');
+  picker.id = 'jc-picker';
+  picker.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;display:flex;align-items:center;justify-content:center;';
+  picker.innerHTML = `
+    <div style="background:white;border-radius:16px;padding:20px;width:280px;box-shadow:0 8px 32px rgba(0,0,0,.2);">
+      <div style="font-size:15px;font-weight:700;color:#1a3f8f;margin-bottom:4px;">${nome}</div>
+      <div style="font-size:12px;color:#aaa;margin-bottom:16px;">Como vai participar?</div>
+      <button class="btn" style="width:100%;margin-bottom:8px;background:#E6F1FB;color:#1a3f8f;border-color:#B5D4F4;" onclick="jcConfirmarTipo('${id}','${esc}','mensalista')">👥 Mensalista</button>
+      <button class="btn" style="width:100%;margin-bottom:8px;background:#FAEEDA;color:#854F0B;border-color:#F5CFA0;" onclick="jcConfirmarTipo('${id}','${esc}','avulsa')">💳 Avulsa</button>
+      <button class="btn" style="width:100%;margin-bottom:12px;background:#FEF3C7;color:#92400E;border-color:#F5CFA0;" onclick="jcConfirmarTipo('${id}','${esc}','experimental')">🧪 Experimental</button>
+      <button class="btn" style="width:100%;font-size:12px;color:#aaa;" onclick="document.getElementById('jc-picker').remove()">Cancelar</button>
+    </div>
+  `;
+  document.body.appendChild(picker);
+}
+
+function jcConfirmarTipo(id, nome, tipo) {
+  document.getElementById('jc-picker')?.remove();
+  _jcPresentes = _jcPresentes.filter(p=>String(p.id)!==String(id));
+  _jcPresentes.push({id, nome, tipo});
+  const busca = document.getElementById('jc-busca');
+  if (busca) busca.value = '';
+  const lista = document.getElementById('jc-busca-lista');
+  if (lista) lista.innerHTML = '';
+  jcRenderPresentes();
+}
+
+function jcRemoverPresente(id) {
+  _jcPresentes = _jcPresentes.filter(p=>String(p.id)!==String(id));
+  jcRenderPresentes();
+}
+
+function jcRenderPresentes() {
+  const el = document.getElementById('jc-presentes');
+  if (!el) return;
+  if (!_jcPresentes.length) { el.innerHTML = '<div style="padding:14px;font-size:13px;color:#bbb;text-align:center;">Adicione atletas abaixo.</div>'; return; }
+  el.innerHTML = _jcPresentes.map(p => {
+    const bg = p.tipo==='mensalista'?'#E6F1FB':p.tipo==='avulsa'?'#FAEEDA':'#FEF3C7';
+    const cor = p.tipo==='mensalista'?'#1a3f8f':p.tipo==='avulsa'?'#854F0B':'#92400E';
+    return `<div class="row" style="padding:10px 14px;gap:12px;">
+      <div class="av" style="background:${bg};color:${cor};">${ini(p.nome)}</div>
+      <div style="flex:1;font-size:14px;">${p.nome}</div>
+      <div style="font-size:11px;background:${bg};color:${cor};padding:3px 10px;border-radius:20px;font-weight:700;">${p.tipo}</div>
+      <button onclick="jcRemoverPresente('${p.id}')" style="background:none;border:none;font-size:18px;color:#ccc;cursor:pointer;padding:0 4px;">✕</button>
+    </div>`;
+  }).join('');
+}
+
+async function salvarJogoCompleto() {
+  const campId = document.getElementById('jc-camp')?.value;
+  const data   = document.getElementById('jc-data')?.value;
+  if (!campId||!data) { alert('Preencha campeonato e data.'); return; }
+  const custoJogo = parseFloat(document.getElementById('jc-custo')?.value||0);
+  const custoTec  = parseFloat(document.getElementById('jc-tecnico')?.value||0);
+  const valAvulsa = parseFloat(document.getElementById('jc-avulsa')?.value||55);
+  const valExp    = parseFloat(document.getElementById('jc-experimental')?.value||35);
+  const avulsasIds = _jcPresentes.filter(p=>p.tipo==='avulsa').map(p=>p.id);
+  const expIds     = _jcPresentes.filter(p=>p.tipo==='experimental').map(p=>p.id);
+  const res = await api('jogos.php', 'POST', {
+    campeonato_id: campId, data_jogo: data,
+    custo_jogo: custoJogo, custo_tecnico: custoTec,
+    valor_avulsa: valAvulsa, valor_experimental: valExp,
+    avulsas_ids: avulsasIds, experimentais_ids: expIds, mes_ferias: 0
+  });
+  if (res?.ok) { alert('Jogo salvo com sucesso!'); _jcPresentes = []; initJogoCompleto(); }
+  else alert('Erro: ' + (res?.erro||'desconhecido'));
 }
 
 init();
