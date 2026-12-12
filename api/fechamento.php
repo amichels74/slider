@@ -268,6 +268,11 @@ if ($method === 'GET') {
     jsonResponse(['mes' => $mes, 'campeonatos' => $resultado]);
 }
 
+// toggle_pago via POST (servidores que bloqueiam PATCH)
+if ($method === 'POST' && ($_body['action'] ?? '') === 'toggle_pago') {
+    $method = 'PATCH';
+}
+
 if ($method === 'POST') {
     $input = $_body;
     $mes   = $input['mes'] ?? date('Y-m');
@@ -378,9 +383,6 @@ if ($method === 'PUT') {
     jsonResponse(['ok' => true]);
 }
 
-if ($method === 'POST' && ($_body['action'] ?? '') === 'toggle_pago') {
-    $method = 'PATCH';
-}
 if ($method === 'PATCH') {
     $input        = $_body;
     $atletaId     = $input['atleta_id']     ?? '';
