@@ -60,7 +60,7 @@ foreach ($camps as $camp) {
                 'tecnico' => array_sum(array_map(fn($j)=>$j['custo_tecnico'], $jogosDoMes)),
             ];
         }
-        $stmtPag = $db->prepare("SELECT atleta_id, pago, valor FROM fechamentos WHERE campeonato_id=? AND mes_referencia=?");
+        $stmtPag = $db->prepare("SELECT id, atleta_id, pago, valor FROM fechamentos WHERE campeonato_id=? AND mes_referencia=?");
         $stmtPag->execute([$cId, $mes]);
         foreach ($stmtPag->fetchAll() as $p) $pagoMapGlobal[$p['atleta_id']] = $p;
     }
@@ -95,8 +95,9 @@ foreach ($camps as $camp) {
     // ── Mapa unificado por atleta ─────────────────────────
     $map = [];
     $addEntry = function($id, $nome, $data, $label, $valor) use (&$map, $pagoMap) {
-        $pago = isset($pagoMap[$id]) && $pagoMap[$id]['pago'];
-        if (!isset($map[$id])) $map[$id] = ['nome'=>$nome, 'pago'=>$pago, 'entries'=>[], 'total'=>0.0];
+        $pago    = isset($pagoMap[$id]) && $pagoMap[$id]['pago'];
+        $fechId  = $pagoMap[$id]['id'] ?? null;
+        if (!isset($map[$id])) $map[$id] = ['nome'=>$nome, 'pago'=>$pago, 'fech_id'=>$fechId, 'entries'=>[], 'total'=>0.0];
         $map[$id]['entries'][] = ['data'=>$data, 'label'=>$label, 'valor'=>floatval($valor)];
         $map[$id]['total'] += floatval($valor);
     };
@@ -400,7 +401,17 @@ tr:last-child td { border-bottom: none; }
             </td>
             <?php endforeach; ?>
             <td style="text-align:right;font-weight:700;white-space:nowrap;"><?= R($atl['total']) ?></td>
-            <td class="<?= $atl['pago'] ? 'pago' : 'pendente' ?>"><?= $atl['pago'] ? '✅ Pago' : '❌ Pendente' ?></td>
+            <td>
+                <?php if ($atl['fech_id']): ?>
+                <button id="btn-fech-<?= $atl['fech_id'] ?>"
+                    onclick="togglePago(<?= $atl['fech_id'] ?>, this)"
+                    style="border:none;cursor:pointer;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;background:<?= $atl['pago']?'#EAF3DE':'#FCEBEB' ?>;color:<?= $atl['pago']?'#3B6D11':'#A32D2D' ?>;">
+                    <?= $atl['pago'] ? '✅ Pago' : '❌ Pendente' ?>
+                </button>
+                <?php else: ?>
+                <span class="<?= $atl['pago'] ? 'pago' : 'pendente' ?>"><?= $atl['pago'] ? '✅ Pago' : '❌ Pendente' ?></span>
+                <?php endif; ?>
+            </td>
         </tr>
         <?php endforeach; ?>
     </table>
@@ -476,6 +487,28 @@ function baixarHTML() {
   a.download = 'relatorio-volei-<?= $filtMes ?>.html';
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+async function togglePago(fechId, btn) {
+  var isPago = btn.textContent.trim().startsWith('✅');
+  var novoPago = isPago ? 0 : 1;
+  btn.disabled = true;
+  btn.style.opacity = '0.5';
+  var token = new URLSearchParams(window.location.search).get('token') || '';
+  var res = await fetch('api/fechamento.php', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+    body: JSON.stringify({ id: fechId, pago: novoPago })
+  }).then(r=>r.json()).catch(()=>null);
+  if (res && res.ok) {
+    btn.textContent = novoPago ? '✅ Pago' : '❌ Pendente';
+    btn.style.background = novoPago ? '#EAF3DE' : '#FCEBEB';
+    btn.style.color = novoPago ? '#3B6D11' : '#A32D2D';
+  } else {
+    alert('Erro ao atualizar. Tente novamente.');
+  }
+  btn.disabled = false;
+  btn.style.opacity = '1';
 }
 </script>
 </body>
