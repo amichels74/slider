@@ -3581,7 +3581,7 @@ function jcAdicionarAtleta(id, nome) {
     <div style="background:white;border-radius:16px;padding:20px;width:280px;box-shadow:0 8px 32px rgba(0,0,0,.2);">
       <div style="font-size:15px;font-weight:700;color:#1a3f8f;margin-bottom:4px;">${nome}</div>
       <div style="font-size:12px;color:#aaa;margin-bottom:16px;">Como vai participar?</div>
-      <button class="btn" style="width:100%;margin-bottom:8px;background:#E6F1FB;color:#1a3f8f;border-color:#B5D4F4;" onclick="jcConfirmarTipo('${id}','${esc}','mensalista')">👥 Mensalista</button>
+      ${document.getElementById('jc-amistoso')?.checked ? '' : `<button class="btn" style="width:100%;margin-bottom:8px;background:#E6F1FB;color:#1a3f8f;border-color:#B5D4F4;" onclick="jcConfirmarTipo('${id}','${esc}','mensalista')">👥 Mensalista</button>`}
       <button class="btn" style="width:100%;margin-bottom:8px;background:#FAEEDA;color:#854F0B;border-color:#F5CFA0;" onclick="jcConfirmarTipo('${id}','${esc}','avulsa')">💳 Avulsa</button>
       <button class="btn" style="width:100%;margin-bottom:12px;background:#FEF3C7;color:#92400E;border-color:#F5CFA0;" onclick="jcConfirmarTipo('${id}','${esc}','experimental')">🧪 Experimental</button>
       <button class="btn" style="width:100%;font-size:12px;color:#aaa;" onclick="document.getElementById('jc-picker').remove()">Cancelar</button>
