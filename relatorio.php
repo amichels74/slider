@@ -97,7 +97,7 @@ foreach ($camps as $camp) {
     $addEntry = function($id, $nome, $data, $label, $valor) use (&$map, $pagoMap) {
         $pago    = isset($pagoMap[$id]) && $pagoMap[$id]['pago'];
         $fechId  = $pagoMap[$id]['id'] ?? null;
-        if (!isset($map[$id])) $map[$id] = ['nome'=>$nome, 'pago'=>$pago, 'fech_id'=>$fechId, 'entries'=>[], 'total'=>0.0];
+        if (!isset($map[$id])) $map[$id] = ['nome'=>$nome, 'atleta_id'=>$id, 'pago'=>$pago, 'fech_id'=>$fechId, 'entries'=>[], 'total'=>0.0];
         $map[$id]['entries'][] = ['data'=>$data, 'label'=>$label, 'valor'=>floatval($valor)];
         $map[$id]['total'] += floatval($valor);
     };
@@ -214,6 +214,7 @@ foreach ($camps as $camp) {
 
     $resultado[] = [
         'nome'            => $camp['nome'],
+        'camp_id'         => $cId,
         'jogos'           => count($jogos),
         'jogos_ferias'    => count($jogosFerias),
         'custo_por_mes'   => $custoPorMes,
@@ -402,15 +403,20 @@ tr:last-child td { border-bottom: none; }
             <?php endforeach; ?>
             <td style="text-align:right;font-weight:700;white-space:nowrap;"><?= R($atl['total']) ?></td>
             <td>
-                <?php if ($atl['fech_id']): ?>
-                <button id="btn-fech-<?= $atl['fech_id'] ?>"
-                    onclick="togglePago(<?= $atl['fech_id'] ?>, this)"
+                <?php
+                $btnData = htmlspecialchars(json_encode([
+                    'fech_id'      => $atl['fech_id'],
+                    'atleta_id'    => $atl['atleta_id'],
+                    'campeonato_id'=> $c['camp_id'],
+                    'mes'          => end($filtMeses),
+                    'valor'        => $atl['total'],
+                ]));
+                ?>
+                <button data-fech='<?= $btnData ?>'
+                    onclick="togglePago(this)"
                     style="border:none;cursor:pointer;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;background:<?= $atl['pago']?'#EAF3DE':'#FCEBEB' ?>;color:<?= $atl['pago']?'#3B6D11':'#A32D2D' ?>;">
                     <?= $atl['pago'] ? '✅ Pago' : '❌ Pendente' ?>
                 </button>
-                <?php else: ?>
-                <span class="<?= $atl['pago'] ? 'pago' : 'pendente' ?>"><?= $atl['pago'] ? '✅ Pago' : '❌ Pendente' ?></span>
-                <?php endif; ?>
             </td>
         </tr>
         <?php endforeach; ?>
@@ -489,26 +495,34 @@ function baixarHTML() {
   URL.revokeObjectURL(a.href);
 }
 
-async function togglePago(fechId, btn) {
+async function togglePago(btn) {
+  var d = JSON.parse(btn.dataset.fech || '{}');
   var isPago = btn.textContent.trim().startsWith('✅');
   var novoPago = isPago ? 0 : 1;
-  btn.disabled = true;
-  btn.style.opacity = '0.5';
+  btn.disabled = true; btn.style.opacity = '0.5';
   var token = new URLSearchParams(window.location.search).get('token') || '';
+  var body, method;
+  if (d.fech_id) {
+    method = 'PUT';
+    body = { id: d.fech_id, pago: novoPago };
+  } else {
+    method = 'PATCH';
+    body = { atleta_id: d.atleta_id, campeonato_id: d.campeonato_id, mes: d.mes, valor: d.valor, pago: novoPago };
+  }
   var res = await fetch('api/fechamento.php', {
-    method: 'PUT',
+    method: method,
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-    body: JSON.stringify({ id: fechId, pago: novoPago })
+    body: JSON.stringify(body)
   }).then(r=>r.json()).catch(()=>null);
   if (res && res.ok) {
+    if (!d.fech_id && res.id) { d.fech_id = res.id; btn.dataset.fech = JSON.stringify(d); }
     btn.textContent = novoPago ? '✅ Pago' : '❌ Pendente';
     btn.style.background = novoPago ? '#EAF3DE' : '#FCEBEB';
     btn.style.color = novoPago ? '#3B6D11' : '#A32D2D';
   } else {
     alert('Erro ao atualizar. Tente novamente.');
   }
-  btn.disabled = false;
-  btn.style.opacity = '1';
+  btn.disabled = false; btn.style.opacity = '1';
 }
 </script>
 </body>

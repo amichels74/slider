@@ -377,6 +377,31 @@ if ($method === 'PUT') {
     jsonResponse(['ok' => true]);
 }
 
+// PATCH: upsert pago por atleta+campeonato+mes (sem precisar de id)
+if ($method === 'PATCH') {
+    $input        = json_decode(file_get_contents('php://input'), true);
+    $atletaId     = intval($input['atleta_id']     ?? 0);
+    $campeonatoId = $input['campeonato_id']         ?? '';
+    $mes          = $input['mes']                   ?? '';
+    $pago         = intval($input['pago']           ?? 0);
+    $valor        = floatval($input['valor']        ?? 0);
+    if (!$atletaId || !$campeonatoId || !$mes) jsonResponse(['erro' => 'atleta_id, campeonato_id e mes são obrigatórios'], 400);
+
+    // verifica se existe
+    $st = $db->prepare("SELECT id FROM fechamentos WHERE atleta_id=? AND campeonato_id=? AND mes_referencia=?");
+    $st->execute([$atletaId, $campeonatoId, $mes]);
+    $row = $st->fetch();
+    if ($row) {
+        $db->prepare("UPDATE fechamentos SET pago=?, data_pagamento=? WHERE id=?")
+           ->execute([$pago, $pago ? date('Y-m-d') : null, $row['id']]);
+        jsonResponse(['ok' => true, 'id' => $row['id']]);
+    } else {
+        $db->prepare("INSERT INTO fechamentos (mes_referencia, campeonato_id, atleta_id, tipo, valor, pago, data_pagamento) VALUES (?,?,?,'avulsa',?,?,?)")
+           ->execute([$mes, $campeonatoId, $atletaId, $valor, $pago, $pago ? date('Y-m-d') : null]);
+        jsonResponse(['ok' => true, 'id' => $db->lastInsertId()]);
+    }
+}
+
 if ($method === 'DELETE') {
     $mes = $_GET['mes'] ?? '';
     if (!$mes) jsonResponse(['erro' => 'mes obrigatório'], 400);
