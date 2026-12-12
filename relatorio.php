@@ -53,8 +53,24 @@ foreach ($camps as $camp) {
 
     $liquido = $custoTotal - $recAvulsas;
 
-    // Mensalistas (jogos normais)
-    $mensalistas = [];
+    // Mapa pago por atleta
+    $stmtPag = $db->prepare("SELECT atleta_id, pago, valor FROM fechamentos WHERE campeonato_id=? AND mes_referencia=?");
+    $stmtPag->execute([$cId, $filtMes]);
+    $pagoMap = [];
+    foreach ($stmtPag->fetchAll() as $p) $pagoMap[$p['atleta_id']] = $p;
+
+    // ── Mapa unificado por atleta ─────────────────────────
+    // $map[$id] = ['nome'=>, 'pago'=>, 'entries'=>[['data'=>,'label'=>,'valor'=>]], 'total'=>]
+    $map = [];
+    $addEntry = function($id, $nome, $data, $label, $valor) use (&$map, $pagoMap) {
+        $pago = isset($pagoMap[$id]) && $pagoMap[$id]['pago'];
+        if (!isset($map[$id])) $map[$id] = ['nome'=>$nome, 'pago'=>$pago, 'entries'=>[], 'total'=>0.0];
+        $map[$id]['entries'][] = ['data'=>$data, 'label'=>$label, 'valor'=>floatval($valor)];
+        $map[$id]['total'] += floatval($valor);
+    };
+
+    // 1. Mensalistas nos jogos normais (cota mensal proporcional)
+    $cotaBase = 0;
     if ($jogos) {
         $stmtM = $db->prepare("
             SELECT a.id, a.nome, i.status, i.status_desde, i.retorno_desde
@@ -67,139 +83,101 @@ foreach ($camps as $camp) {
         $candidatos = $stmtM->fetchAll();
 
         $totalJogos = count($jogos);
-        $ativos   = [];
-        $parciais = [];
+        $ativos = []; $parciais = [];
         foreach ($candidatos as $a) {
             $desde   = $a['status_desde']  ?? null;
             $retorno = $a['retorno_desde'] ?? null;
-
             if ($a['status'] === 'ativa' && !$retorno) {
                 $ativos[] = $a;
             } elseif ($a['status'] === 'ativa' && $retorno) {
-                $jogosForaAusencia = count(array_filter($jogos, function($j) use ($desde, $retorno) {
-                    return (!$desde || $j['data_jogo'] < $desde) || $j['data_jogo'] >= $retorno;
-                }));
-                if ($jogosForaAusencia > 0 && $totalJogos > 0)
-                    $parciais[] = ['id' => $a['id'], 'nome' => $a['nome'], 'fracao' => $jogosForaAusencia / $totalJogos, 'tipo_label' => 'Mensalista'];
+                $fora = count(array_filter($jogos, fn($j) => (!$desde || $j['data_jogo'] < $desde) || $j['data_jogo'] >= $retorno));
+                if ($fora > 0) $parciais[] = ['id'=>$a['id'], 'nome'=>$a['nome'], 'fracao'=>$fora/$totalJogos];
             } else {
-                // Só inclui proporcional se ficou inativa/ausente NESTE mês
-                $mesInicio = $filtMes . '-01';
-                $mesFim    = date('Y-m-t', strtotime($mesInicio));
+                $mesInicio = $filtMes.'-01';
+                $mesFim = date('Y-m-t', strtotime($mesInicio));
                 $dentroDoMes = $desde && $desde >= $mesInicio && $desde <= $mesFim;
-                $jogosAntes = ($dentroDoMes && $desde) ? count(array_filter($jogos, fn($j) => $j['data_jogo'] < $desde)) : 0;
-                if ($jogosAntes > 0) {
-                    $fracao = $totalJogos > 0 ? $jogosAntes / $totalJogos : 0;
-                    $parciais[] = ['id' => $a['id'], 'nome' => $a['nome'], 'fracao' => $fracao, 'tipo_label' => 'Mensalista'];
-                }
+                $antes = ($dentroDoMes && $desde) ? count(array_filter($jogos, fn($j) => $j['data_jogo'] < $desde)) : 0;
+                if ($antes > 0) $parciais[] = ['id'=>$a['id'], 'nome'=>$a['nome'], 'fracao'=>$antes/$totalJogos];
             }
         }
+        $divisor  = count($ativos) + array_sum(array_column($parciais, 'fracao'));
+        $cotaBase = $divisor > 0 ? $liquido / $divisor : 0;
 
-        $somFracoes = array_sum(array_column($parciais, 'fracao'));
-        $divisor    = count($ativos) + $somFracoes;
-        $cotaBase   = $divisor > 0 ? $liquido / $divisor : 0;
-
-        $stmtPag = $db->prepare("SELECT atleta_id, pago, valor FROM fechamentos WHERE campeonato_id=? AND mes_referencia=?");
-        $stmtPag->execute([$cId, $filtMes]);
-        $pagoMap = [];
-        foreach ($stmtPag->fetchAll() as $p) $pagoMap[$p['atleta_id']] = $p;
-
-        foreach ($ativos as $a) {
-            $pago = isset($pagoMap[$a['id']]) && $pagoMap[$a['id']]['pago'];
-            $mensalistas[] = ['nome' => $a['nome'], 'valor' => round($cotaBase, 3), 'pago' => $pago, 'tipo' => 'Mensalista'];
-        }
-        foreach ($parciais as $p) {
-            $valor = round($cotaBase * $p['fracao'], 3);
-            if ($valor > 0) {
-                $pago = isset($pagoMap[$p['id']]) && $pagoMap[$p['id']]['pago'];
-                $mensalistas[] = ['nome' => $p['nome'], 'valor' => $valor, 'pago' => $pago, 'tipo' => $p['tipo_label']];
+        // Para mensalistas: mostra cada jogo normal com data e "mensalista R$X"
+        // Calcula a contribuição de cada jogo individualmente
+        foreach ($jogos as $jg) {
+            $stmtRJ = $db->prepare("SELECT COALESCE(SUM(p.valor),0) FROM participacoes p WHERE p.jogo_id=? AND p.tipo IN ('avulsa','experimental')");
+            $stmtRJ->execute([$jg['id']]);
+            $recJogo = floatval($stmtRJ->fetchColumn());
+            $netJogo = ($jg['custo_jogo'] + $jg['custo_tecnico']) - $recJogo;
+            $cotaJogo = $divisor > 0 ? $netJogo / $divisor : 0;
+            $dataFmt  = date('d/m', strtotime($jg['data_jogo']));
+            foreach ($ativos as $a) {
+                $addEntry($a['id'], $a['nome'], $dataFmt, 'mensalista', round($cotaJogo, 2));
+            }
+            foreach ($parciais as $p) {
+                $val = round($cotaJogo * $p['fracao'], 2);
+                if ($val > 0) $addEntry($p['id'], $p['nome'], $dataFmt, 'mensalista', $val);
             }
         }
-    } else {
-        $cotaBase = 0;
-        $stmtPag = $db->prepare("SELECT atleta_id, pago, valor FROM fechamentos WHERE campeonato_id=? AND mes_referencia=?");
-        $stmtPag->execute([$cId, $filtMes]);
-        $pagoMap = [];
-        foreach ($stmtPag->fetchAll() as $p) $pagoMap[$p['atleta_id']] = $p;
     }
 
-    // Avulsas + Experimentais — valor > 0
+    // 2. Avulsas + Experimentais (jogos normais, não-amistoso)
     $stmtAv = $db->prepare("
-        SELECT a.id, a.nome, SUM(p.valor) as total, p.tipo
+        SELECT p.atleta_id, a.nome, p.valor, p.tipo, j.data_jogo
         FROM participacoes p JOIN atletas a ON a.id=p.atleta_id JOIN jogos j ON j.id=p.jogo_id
-        WHERE j.campeonato_id=? AND j.mes_referencia=? AND p.tipo IN ('avulsa','experimental')
-        GROUP BY a.id, a.nome, p.tipo ORDER BY a.nome
+        WHERE j.campeonato_id=? AND j.mes_referencia=? AND COALESCE(j.amistoso,0)=0 AND COALESCE(j.mes_ferias,0)=0
+        AND p.tipo IN ('avulsa','experimental') ORDER BY j.data_jogo, a.nome
     ");
     $stmtAv->execute([$cId, $filtMes]);
-    $avulsas = [];
-    foreach ($stmtAv->fetchAll() as $a) {
-        if (floatval($a['total']) <= 0) continue;
-        $pago = isset($pagoMap[$a['id']]) && $pagoMap[$a['id']]['pago'];
-        $tipoLabel = $a['tipo'] === 'experimental' ? 'Experimental' : 'Avulsa';
-        $avulsas[] = ['nome' => $a['nome'], 'total' => $a['total'], 'pago' => $pago, 'tipo' => $tipoLabel];
+    foreach ($stmtAv->fetchAll() as $r) {
+        if (floatval($r['valor']) <= 0) continue;
+        $lbl = $r['tipo'] === 'experimental' ? 'experimental' : 'avulsa';
+        $addEntry($r['atleta_id'], $r['nome'], date('d/m', strtotime($r['data_jogo'])), $lbl, $r['valor']);
     }
 
-    // Cobranças de férias — avulsas pagam valor_avulsa, restante divide entre os demais
-    $ferias = [];
+    // 3. Amistosos: rateio igual por jogo
+    foreach ($jogosAmist as $ja) {
+        $dataFmt = date('d/m', strtotime($ja['data_jogo']));
+        $stmtAmi = $db->prepare("SELECT p.atleta_id, a.nome, p.valor FROM participacoes p JOIN atletas a ON a.id=p.atleta_id WHERE p.jogo_id=? AND p.tipo IN ('avulsa','experimental') ORDER BY a.nome");
+        $stmtAmi->execute([$ja['id']]);
+        foreach ($stmtAmi->fetchAll() as $r) {
+            if (floatval($r['valor']) <= 0) continue;
+            $addEntry($r['atleta_id'], $r['nome'], $dataFmt, 'amistoso', $r['valor']);
+        }
+    }
+
+    // 4. Férias
     foreach ($jogosFerias as $jf) {
-        $dataJogo = date('d/m', strtotime($jf['data_jogo']));
+        $dataFmt = date('d/m', strtotime($jf['data_jogo']));
         $stmtPres = $db->prepare("
             SELECT p.atleta_id, a.nome,
-                   CASE WHEN EXISTS (
-                       SELECT 1 FROM inscricoes i
-                       WHERE i.atleta_id = p.atleta_id AND i.campeonato_id = ? AND (i.tipo = 'avulsa' OR i.status = 'ausente')
-                   ) THEN 'avulsa' ELSE 'mensalista' END AS tipo_insc
-            FROM participacoes p JOIN atletas a ON a.id=p.atleta_id
-            WHERE p.jogo_id=? AND p.tipo='ferias'
+                   CASE WHEN EXISTS (SELECT 1 FROM inscricoes i WHERE i.atleta_id=p.atleta_id AND i.campeonato_id=? AND (i.tipo='avulsa' OR i.status='ausente')) THEN 'avulsa' ELSE 'mensalista' END AS tipo_insc
+            FROM participacoes p JOIN atletas a ON a.id=p.atleta_id WHERE p.jogo_id=? AND p.tipo='ferias'
         ");
         $stmtPres->execute([$jf['campeonato_id'], $jf['id']]);
         $presentes = $stmtPres->fetchAll();
         if (!$presentes) continue;
-
-        $custoTotal  = $jf['custo_jogo'] + $jf['custo_tecnico'];
         $valorAvulsa = floatval($jf['valor_avulsa'] ?? 0);
-        $avulsasJogo = array_filter($presentes, fn($p) => $p['tipo_insc'] === 'avulsa');
-        $naoAvulsas  = array_filter($presentes, fn($p) => $p['tipo_insc'] !== 'avulsa');
-        $recAvulsas  = count($avulsasJogo) * $valorAvulsa;
-        $custoResto  = $custoTotal - $recAvulsas;
-        $nResto      = count($naoAvulsas);
-        $parteResto  = ($nResto > 0 && $custoResto > 0) ? $custoResto / $nResto : 0;
-
-        foreach ($avulsasJogo as $pr) {
-            $aid = $pr['atleta_id'];
-            if (!isset($ferias[$aid])) $ferias[$aid] = ['nome' => $pr['nome'], 'total' => 0, 'tipo' => 'Férias (avulsa)', 'pago' => isset($pagoMap[$aid]) && $pagoMap[$aid]['pago'], 'jogos' => []];
-            $ferias[$aid]['total'] += $valorAvulsa;
-            $ferias[$aid]['jogos'][] = $dataJogo;
-        }
-        foreach ($naoAvulsas as $pr) {
-            $aid = $pr['atleta_id'];
-            if (!isset($ferias[$aid])) $ferias[$aid] = ['nome' => $pr['nome'], 'total' => 0, 'tipo' => 'Férias (rateio)', 'pago' => isset($pagoMap[$aid]) && $pagoMap[$aid]['pago'], 'jogos' => []];
-            $ferias[$aid]['total'] += $parteResto;
-            $ferias[$aid]['jogos'][] = $dataJogo;
-        }
-    }
-    $ferias = array_values($ferias);
-    usort($ferias, fn($a,$b) => strcmp($a['nome'],$b['nome']));
-    foreach ($ferias as &$f) $f['total'] = round($f['total'], 3);
-    unset($f);
-
-    // Amistosos: lista de participantes cobrados (avulsa/experimental)
-    $amistososInfo = [];
-    foreach ($jogosAmist as $ja) {
-        $dataJogo = date('d/m', strtotime($ja['data_jogo']));
-        $stmtAmi = $db->prepare("SELECT a.nome, p.tipo, p.valor FROM participacoes p JOIN atletas a ON a.id=p.atleta_id WHERE p.jogo_id=? AND p.tipo IN ('avulsa','experimental') ORDER BY a.nome");
-        $stmtAmi->execute([$ja['id']]);
-        $partAmi = $stmtAmi->fetchAll();
-        $amistososInfo[] = ['data' => $dataJogo, 'participantes' => $partAmi];
+        $avulsasJogo = array_filter($presentes, fn($p) => $p['tipo_insc']==='avulsa');
+        $naoAvulsas  = array_filter($presentes, fn($p) => $p['tipo_insc']!=='avulsa');
+        $recAv  = count($avulsasJogo) * $valorAvulsa;
+        $nResto = count($naoAvulsas);
+        $parte  = ($nResto > 0 && ($jf['custo_jogo']+$jf['custo_tecnico']-$recAv) > 0) ? ($jf['custo_jogo']+$jf['custo_tecnico']-$recAv)/$nResto : 0;
+        foreach ($avulsasJogo as $pr) $addEntry($pr['atleta_id'], $pr['nome'], $dataFmt, 'férias avulsa', $valorAvulsa);
+        foreach ($naoAvulsas  as $pr) if ($parte > 0) $addEntry($pr['atleta_id'], $pr['nome'], $dataFmt, 'férias rateio', round($parte, 2));
     }
 
-    $totalPend = array_sum(array_column(array_filter($mensalistas, fn($m) => !$m['pago']), 'valor'))
-               + array_sum(array_column(array_filter($avulsas,    fn($a) => !$a['pago']), 'total'))
-               + array_sum(array_column(array_filter($ferias,     fn($f) => !$f['pago']), 'total'));
-    $totalPago = array_sum(array_column(array_filter($mensalistas, fn($m) => $m['pago']), 'valor'))
-               + array_sum(array_column(array_filter($avulsas,    fn($a) => $a['pago']), 'total'))
-               + array_sum(array_column(array_filter($ferias,     fn($f) => $f['pago']), 'total'));
+    // Ordena mapa por nome, arredonda totais
+    uasort($map, fn($a,$b) => strcmp($a['nome'],$b['nome']));
+    foreach ($map as &$m) { $m['total'] = round($m['total'], 2); }
+    unset($m);
 
-    $nParticipantes = count($mensalistas) + count($avulsas) + count($ferias);
+    // Totais legados para compatibilidade
+    $mensalistas = []; $avulsas = []; $ferias = []; $amistososInfo = [];
+    $totalPend = array_sum(array_map(fn($m) => !$m['pago'] ? $m['total'] : 0, $map));
+    $totalPago = array_sum(array_map(fn($m) =>  $m['pago'] ? $m['total'] : 0, $map));
+    $nParticipantes = count($map);
 
     $resultado[] = [
         'nome'            => $camp['nome'],
@@ -209,6 +187,7 @@ foreach ($camps as $camp) {
         'avulsas_rec'     => $recAvulsas,
         'cota'            => $cotaBase,
         'n_participantes' => $nParticipantes,
+        'atletas'         => $map,
         'mensalistas'     => $mensalistas,
         'avulsas'         => $avulsas,
         'ferias'          => $ferias,
@@ -312,61 +291,22 @@ tr:last-child td { border-bottom: none; }
     </div>
     <?php endif; ?>
 
-    <?php if (!empty($c['mensalistas']) || !empty($c['avulsas'])): ?>
+    <?php if (!empty($c['atletas'])): ?>
     <table>
-        <tr><th>Atleta</th><th>Tipo</th><th>Valor</th><th>Status</th></tr>
-        <?php foreach ($c['mensalistas'] as $m): ?>
+        <tr><th>Atleta</th><th>Detalhes por jogo</th><th>Total</th><th>Status</th></tr>
+        <?php foreach ($c['atletas'] as $atl): ?>
         <tr>
-            <td><?= htmlspecialchars($m['nome']) ?></td>
-            <td><?= $m['tipo'] ?></td>
-            <td><?= R($m['valor']) ?></td>
-            <td class="<?= $m['pago'] ? 'pago' : 'pendente' ?>"><?= $m['pago'] ? '✅ Pago' : '❌ Pendente' ?></td>
-        </tr>
-        <?php endforeach; ?>
-        <?php foreach ($c['avulsas'] as $a): ?>
-        <tr>
-            <td><?= htmlspecialchars($a['nome']) ?></td>
-            <td><?= $a['tipo'] ?? 'Avulsa' ?></td>
-            <td><?= R($a['total']) ?></td>
-            <td class="<?= $a['pago'] ? 'pago' : 'pendente' ?>"><?= $a['pago'] ? '✅ Pago' : '❌ Pendente' ?></td>
+            <td style="font-weight:600;"><?= htmlspecialchars($atl['nome']) ?></td>
+            <td style="font-size:11px;color:#555;line-height:1.7;">
+                <?php foreach ($atl['entries'] as $e): ?>
+                    <span style="white-space:nowrap;"><?= $e['data'] ?> <span style="color:#1a3f8f;font-weight:600;"><?= htmlspecialchars($e['label']) ?></span> <?= R($e['valor']) ?></span><?= !($e === end($atl['entries'])) ? ' &nbsp;·&nbsp; ' : '' ?>
+                <?php endforeach; ?>
+            </td>
+            <td style="font-weight:700;"><?= R($atl['total']) ?></td>
+            <td class="<?= $atl['pago'] ? 'pago' : 'pendente' ?>"><?= $atl['pago'] ? '✅ Pago' : '❌ Pendente' ?></td>
         </tr>
         <?php endforeach; ?>
     </table>
-    <?php endif; ?>
-
-    <?php if (!empty($c['ferias'])): ?>
-    <table style="margin-top:<?= (!empty($c['mensalistas']) || !empty($c['avulsas'])) ? '12px' : '0' ?>;">
-        <tr><th class="th-ferias" colspan="5">🏖️ Mês de Férias — Rateio por presença</th></tr>
-        <tr><th>Atleta</th><th>Jogos</th><th>Tipo</th><th>Valor</th><th>Status</th></tr>
-        <?php foreach ($c['ferias'] as $f): ?>
-        <tr>
-            <td><?= htmlspecialchars($f['nome']) ?></td>
-            <td style="color:#555;font-size:11px;"><?= implode(', ', $f['jogos'] ?? []) ?></td>
-            <td>Férias</td>
-            <td><?= R($f['total']) ?></td>
-            <td class="<?= $f['pago'] ? 'pago' : 'pendente' ?>"><?= $f['pago'] ? '✅ Pago' : '❌ Pendente' ?></td>
-        </tr>
-        <?php endforeach; ?>
-    </table>
-    <?php endif; ?>
-
-    <?php if (!empty($c['amistosos'])): ?>
-    <?php foreach ($c['amistosos'] as $am): ?>
-    <table style="margin-top:12px;">
-        <tr><th colspan="2" style="background:#f0f4fa;color:#1a3f8f;text-align:left;padding:8px 12px;border-radius:8px 8px 0 0;">🤝 Amistoso — <?= $am['data'] ?> (cobrança individual, fora do rateio)</th></tr>
-        <?php if (empty($am['participantes'])): ?>
-        <tr><td colspan="2" style="color:#aaa;font-size:12px;padding:8px 12px;">Nenhuma cobrança registrada.</td></tr>
-        <?php else: ?>
-        <tr><th>Atleta</th><th>Valor</th></tr>
-        <?php foreach ($am['participantes'] as $p): ?>
-        <tr>
-            <td><?= htmlspecialchars($p['nome']) ?> <span style="font-size:10px;color:#888;">(<?= $p['tipo'] ?>)</span></td>
-            <td><?= R($p['valor']) ?></td>
-        </tr>
-        <?php endforeach; ?>
-        <?php endif; ?>
-    </table>
-    <?php endforeach; ?>
     <?php endif; ?>
 
     <div class="camp-resumo">
