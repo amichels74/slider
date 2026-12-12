@@ -402,22 +402,7 @@ tr:last-child td { border-bottom: none; }
             </td>
             <?php endforeach; ?>
             <td style="text-align:right;font-weight:700;white-space:nowrap;"><?= R($atl['total']) ?></td>
-            <td>
-                <?php
-                $btnData = htmlspecialchars(json_encode([
-                    'fech_id'      => $atl['fech_id'],
-                    'atleta_id'    => $atl['atleta_id'],
-                    'campeonato_id'=> $c['camp_id'],
-                    'mes'          => end($filtMeses),
-                    'valor'        => $atl['total'],
-                ]));
-                ?>
-                <button data-fech='<?= $btnData ?>'
-                    onclick="togglePago(this)"
-                    style="border:none;cursor:pointer;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;background:<?= $atl['pago']?'#EAF3DE':'#FCEBEB' ?>;color:<?= $atl['pago']?'#3B6D11':'#A32D2D' ?>;">
-                    <?= $atl['pago'] ? '✅ Pago' : '❌ Pendente' ?>
-                </button>
-            </td>
+            <td class="<?= $atl['pago'] ? 'pago' : 'pendente' ?>"><?= $atl['pago'] ? '✅ Pago' : '❌ Pendente' ?></td>
         </tr>
         <?php endforeach; ?>
     </table>
@@ -495,36 +480,7 @@ function baixarHTML() {
   URL.revokeObjectURL(a.href);
 }
 
-async function togglePago(btn) {
-  var d = JSON.parse(btn.dataset.fech || '{}');
-  var isPago = btn.textContent.trim().startsWith('✅');
-  var novoPago = isPago ? 0 : 1;
-  btn.disabled = true; btn.style.opacity = '0.5';
-  var token = new URLSearchParams(window.location.search).get('token') || '';
-  var body, method;
-  if (d.fech_id) {
-    method = 'PUT';
-    body = { id: d.fech_id, pago: novoPago };
-  } else {
-    method = 'POST';
-    body = { action: 'toggle_pago', atleta_id: d.atleta_id, campeonato_id: d.campeonato_id, mes: d.mes, valor: d.valor, pago: novoPago };
-  }
-  var res = await fetch('api/fechamento.php', {
-    method: method,
-    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-    body: JSON.stringify(body)
-  }).then(r=>r.json()).catch(e=>{console.error('fetch err',e);return null;});
-  console.log('togglePago response', res, 'body', body);
-  if (res && res.ok) {
-    if (!d.fech_id && res.id) { d.fech_id = res.id; btn.dataset.fech = JSON.stringify(d); }
-    btn.textContent = novoPago ? '✅ Pago' : '❌ Pendente';
-    btn.style.background = novoPago ? '#EAF3DE' : '#FCEBEB';
-    btn.style.color = novoPago ? '#3B6D11' : '#A32D2D';
-  } else {
-    alert('Erro: ' + (res ? JSON.stringify(res) : 'sem resposta') + '\nMétodo: ' + method + '\nBody: ' + JSON.stringify(body));
-  }
-  btn.disabled = false; btn.style.opacity = '1';
-}
+
 </script>
 </body>
 </html>
