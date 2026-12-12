@@ -238,7 +238,7 @@ body { font-family: Arial, sans-serif; font-size: 13px; color: #1a1a2e; padding:
 .resumo-ferias { background: #FFF8E6; padding: 8px 12px; border-radius: 6px; font-size: 12px; color: #854F0B; margin-bottom: 10px; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 8px; }
 th { text-align: left; padding: 7px 10px; background: #e8eef8; border-bottom: 2px solid #c0cee8; }
-td { padding: 6px 10px; border-bottom: 1px solid #f0f0f0; }
+td { padding: 6px 10px; border-bottom: 1px solid #d0d8e4; }
 tr:last-child td { border-bottom: none; }
 .pago { color: #3B6D11; font-weight: 600; }
 .pendente { color: #A32D2D; font-weight: 600; }
