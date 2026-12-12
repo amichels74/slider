@@ -3571,6 +3571,11 @@ function jcFiltrar() {
 }
 
 function jcAdicionarAtleta(id, nome) {
+  // Amistoso: adiciona direto sem perguntar (rateio igual entre todas)
+  if (document.getElementById('jc-amistoso')?.checked) {
+    jcConfirmarTipo(id, nome, 'amistoso');
+    return;
+  }
   const existing = document.getElementById('jc-picker');
   if (existing) existing.remove();
   const esc = nome.replace(/'/g,"\\'");
@@ -3581,7 +3586,7 @@ function jcAdicionarAtleta(id, nome) {
     <div style="background:white;border-radius:16px;padding:20px;width:280px;box-shadow:0 8px 32px rgba(0,0,0,.2);">
       <div style="font-size:15px;font-weight:700;color:#1a3f8f;margin-bottom:4px;">${nome}</div>
       <div style="font-size:12px;color:#aaa;margin-bottom:16px;">Como vai participar?</div>
-      ${document.getElementById('jc-amistoso')?.checked ? '' : `<button class="btn" style="width:100%;margin-bottom:8px;background:#E6F1FB;color:#1a3f8f;border-color:#B5D4F4;" onclick="jcConfirmarTipo('${id}','${esc}','mensalista')">👥 Mensalista</button>`}
+      <button class="btn" style="width:100%;margin-bottom:8px;background:#E6F1FB;color:#1a3f8f;border-color:#B5D4F4;" onclick="jcConfirmarTipo('${id}','${esc}','mensalista')">👥 Mensalista</button>
       <button class="btn" style="width:100%;margin-bottom:8px;background:#FAEEDA;color:#854F0B;border-color:#F5CFA0;" onclick="jcConfirmarTipo('${id}','${esc}','avulsa')">💳 Avulsa</button>
       <button class="btn" style="width:100%;margin-bottom:12px;background:#FEF3C7;color:#92400E;border-color:#F5CFA0;" onclick="jcConfirmarTipo('${id}','${esc}','experimental')">🧪 Experimental</button>
       <button class="btn" style="width:100%;font-size:12px;color:#aaa;" onclick="document.getElementById('jc-picker').remove()">Cancelar</button>
@@ -3610,13 +3615,19 @@ function jcRenderPresentes() {
   const el = document.getElementById('jc-presentes');
   if (!el) return;
   if (!_jcPresentes.length) { el.innerHTML = '<div style="padding:14px;font-size:13px;color:#bbb;text-align:center;">Adicione atletas abaixo.</div>'; return; }
+  const custoJogo = parseFloat(document.getElementById('jc-custo')?.value||0);
+  const custoTec  = parseFloat(document.getElementById('jc-tecnico')?.value||0);
+  const nAmist = _jcPresentes.filter(p=>p.tipo==='amistoso').length;
+  const rateioUnitario = nAmist > 0 ? ((custoJogo + custoTec) / nAmist) : 0;
   el.innerHTML = _jcPresentes.map(p => {
-    const bg = p.tipo==='mensalista'?'#E6F1FB':p.tipo==='avulsa'?'#FAEEDA':'#FEF3C7';
-    const cor = p.tipo==='mensalista'?'#1a3f8f':p.tipo==='avulsa'?'#854F0B':'#92400E';
+    const isAmist = p.tipo==='amistoso';
+    const bg = isAmist?'#F0F4FA':p.tipo==='mensalista'?'#E6F1FB':p.tipo==='avulsa'?'#FAEEDA':'#FEF3C7';
+    const cor = isAmist?'#1a3f8f':p.tipo==='mensalista'?'#1a3f8f':p.tipo==='avulsa'?'#854F0B':'#92400E';
+    const label = isAmist ? `rateio · ${R(rateioUnitario)}` : p.tipo;
     return `<div class="row" style="padding:10px 14px;gap:12px;">
       <div class="av" style="background:${bg};color:${cor};">${ini(p.nome)}</div>
       <div style="flex:1;font-size:14px;">${p.nome}</div>
-      <div style="font-size:11px;background:${bg};color:${cor};padding:3px 10px;border-radius:20px;font-weight:700;">${p.tipo}</div>
+      <div style="font-size:11px;background:${bg};color:${cor};padding:3px 10px;border-radius:20px;font-weight:700;">${label}</div>
       <button onclick="jcRemoverPresente('${p.id}')" style="background:none;border:none;font-size:18px;color:#ccc;cursor:pointer;padding:0 4px;">✕</button>
     </div>`;
   }).join('');
@@ -3630,14 +3641,16 @@ async function salvarJogoCompleto() {
   const custoTec  = parseFloat(document.getElementById('jc-tecnico')?.value||0);
   const valAvulsa = parseFloat(document.getElementById('jc-avulsa')?.value||55);
   const valExp    = parseFloat(document.getElementById('jc-experimental')?.value||35);
-  const amistoso   = document.getElementById('jc-amistoso')?.checked ? 1 : 0;
-  const avulsasIds = _jcPresentes.filter(p=>p.tipo==='avulsa').map(p=>p.id);
-  const expIds     = _jcPresentes.filter(p=>p.tipo==='experimental').map(p=>p.id);
+  const amistoso      = document.getElementById('jc-amistoso')?.checked ? 1 : 0;
+  const avulsasIds    = _jcPresentes.filter(p=>p.tipo==='avulsa').map(p=>p.id);
+  const expIds        = _jcPresentes.filter(p=>p.tipo==='experimental').map(p=>p.id);
+  const amistososIds  = _jcPresentes.filter(p=>p.tipo==='amistoso').map(p=>p.id);
   const res = await api('jogos.php', 'POST', {
     campeonato_id: campId, data_jogo: data,
     custo_jogo: custoJogo, custo_tecnico: custoTec,
     valor_avulsa: valAvulsa, valor_experimental: valExp,
-    avulsas_ids: avulsasIds, experimentais_ids: expIds, mes_ferias: 0, amistoso
+    avulsas_ids: avulsasIds, experimentais_ids: expIds,
+    amistosos_ids: amistososIds, mes_ferias: 0, amistoso
   });
   if (res?.ok) {
     _jcPresentes = [];

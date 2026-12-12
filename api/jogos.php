@@ -73,9 +73,10 @@ if ($method === 'POST') {
     $avulsasIds       = $input['avulsas_ids']      ?? [];
     $experimentaisIds = $input['experimentais_ids'] ?? [];
     $obs         = $input['observacoes']   ?? '';
-    $mesFerias   = intval($input['mes_ferias'] ?? 0);
-    $amistoso    = intval($input['amistoso']   ?? 0);
-    $presencasIds= $input['presencas_ids'] ?? [];
+    $mesFerias    = intval($input['mes_ferias']  ?? 0);
+    $amistoso     = intval($input['amistoso']    ?? 0);
+    $amistososIds = $input['amistosos_ids'] ?? [];
+    $presencasIds = $input['presencas_ids'] ?? [];
 
     if (!$campId || !$data) jsonResponse(['erro' => 'campeonato_id e data_jogo obrigatórios'], 400);
 
@@ -107,6 +108,14 @@ if ($method === 'POST') {
         $stmtE = $db->prepare("INSERT IGNORE INTO participacoes (jogo_id, atleta_id, tipo, valor) VALUES (?,?,'experimental',?)");
         foreach ($experimentaisIds as $aid) {
             $stmtE->execute([$jogoId, $aid, $valExperimental]);
+        }
+        // Amistoso: rateio igual entre todos os presentes (custo_jogo + custo_tecnico)
+        if (!empty($amistososIds)) {
+            $rateio = round(($custoJogo + $custoTec) / count($amistososIds), 2);
+            $stmtA = $db->prepare("INSERT IGNORE INTO participacoes (jogo_id, atleta_id, tipo, valor) VALUES (?,?,'avulsa',?)");
+            foreach ($amistososIds as $aid) {
+                $stmtA->execute([$jogoId, $aid, $rateio]);
+            }
         }
     }
 
