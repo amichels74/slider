@@ -44,7 +44,10 @@ foreach ($camps as $camp) {
     $jogosFerias  = array_values(array_filter($todosJogos, fn($j) =>  $j['mes_ferias']));
 
     // Custo e receita apenas de jogos normais
-    $custoTotal = array_sum(array_map(fn($j) => $j['custo_jogo'] + $j['custo_tecnico'], $jogos));
+    $custoTotal   = array_sum(array_map(fn($j) => $j['custo_jogo'] + $j['custo_tecnico'], $todosJogos));
+    $custoColegio = array_sum(array_map(fn($j) => $j['custo_jogo'],   $todosJogos));
+    $custoTecnico = array_sum(array_map(fn($j) => $j['custo_tecnico'], $todosJogos));
+    $custoTotal   = array_sum(array_map(fn($j) => $j['custo_jogo'] + $j['custo_tecnico'], $jogos));
 
     // Receita de avulsas + experimentais (apenas jogos normais, sem férias nem amistosos)
     $stmtRec = $db->prepare("SELECT COALESCE(SUM(p.valor),0) FROM participacoes p JOIN jogos j ON j.id=p.jogo_id WHERE j.campeonato_id=? AND j.mes_referencia=? AND COALESCE(j.mes_ferias,0)=0 AND COALESCE(j.amistoso,0)=0 AND p.tipo IN ('avulsa','experimental')");
@@ -184,6 +187,8 @@ foreach ($camps as $camp) {
         'jogos'           => count($jogos),
         'jogos_ferias'    => count($jogosFerias),
         'custo'           => $custoTotal,
+        'custo_colegio'   => $custoColegio,
+        'custo_tecnico'   => $custoTecnico,
         'avulsas_rec'     => $recAvulsas,
         'cota'            => $cotaBase,
         'n_participantes' => $nParticipantes,
@@ -283,6 +288,23 @@ tr:last-child td { border-bottom: none; }
         Custo: <?= R($c['custo']) ?>
         <?php if ($c['avulsas_rec'] > 0): ?> &nbsp;·&nbsp; Avulsas/Exp.: -<?= R($c['avulsas_rec']) ?><?php endif; ?>
         &nbsp;·&nbsp; Cota: <?= R($c['cota']) ?> por participante
+    </div>
+    <?php endif; ?>
+
+    <?php if ($c['custo_colegio'] > 0 || $c['custo_tecnico'] > 0): ?>
+    <div style="display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+        <?php if ($c['custo_colegio'] > 0): ?>
+        <div style="background:#FFF8E6;border:1px solid #F5CFA0;border-radius:8px;padding:8px 14px;font-size:12px;color:#854F0B;">
+            <div style="font-weight:700;margin-bottom:2px;">🏫 Pagar ao Colégio</div>
+            <div style="font-size:15px;font-weight:800;"><?= R($c['custo_colegio']) ?></div>
+        </div>
+        <?php endif; ?>
+        <?php if ($c['custo_tecnico'] > 0): ?>
+        <div style="background:#EDE7F6;border:1px solid #C4B5FD;border-radius:8px;padding:8px 14px;font-size:12px;color:#6B21A8;">
+            <div style="font-weight:700;margin-bottom:2px;">🏐 Pagar ao Técnico</div>
+            <div style="font-size:15px;font-weight:800;"><?= R($c['custo_tecnico']) ?></div>
+        </div>
+        <?php endif; ?>
     </div>
     <?php endif; ?>
 
