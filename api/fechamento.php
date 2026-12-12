@@ -380,11 +380,11 @@ if ($method === 'PUT') {
 // PATCH: upsert pago por atleta+campeonato+mes (sem precisar de id)
 if ($method === 'PATCH') {
     $input        = json_decode(file_get_contents('php://input'), true);
-    $atletaId     = intval($input['atleta_id']     ?? 0);
-    $campeonatoId = $input['campeonato_id']         ?? '';
-    $mes          = $input['mes']                   ?? '';
-    $pago         = intval($input['pago']           ?? 0);
-    $valor        = floatval($input['valor']        ?? 0);
+    $atletaId     = $input['atleta_id']     ?? '';
+    $campeonatoId = $input['campeonato_id'] ?? '';
+    $mes          = $input['mes']           ?? '';
+    $pago         = intval($input['pago']   ?? 0);
+    $valor        = floatval($input['valor']?? 0);
     if (!$atletaId || !$campeonatoId || !$mes) jsonResponse(['erro' => 'atleta_id, campeonato_id e mes são obrigatórios: ' . json_encode($input)], 400);
 
     try {
