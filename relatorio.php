@@ -33,19 +33,21 @@ foreach ($camps as $camp) {
     if ($filtCamp !== 'todos' && $cId !== $filtCamp) continue;
 
     // Separa jogos normais e de férias
-    $stmtJ = $db->prepare("SELECT id, campeonato_id, data_jogo, custo_jogo, custo_tecnico, valor_avulsa, COALESCE(mes_ferias,0) AS mes_ferias FROM jogos WHERE campeonato_id=? AND mes_referencia=? ORDER BY data_jogo");
+    $stmtJ = $db->prepare("SELECT id, campeonato_id, data_jogo, custo_jogo, custo_tecnico, valor_avulsa, COALESCE(mes_ferias,0) AS mes_ferias, COALESCE(amistoso,0) AS amistoso FROM jogos WHERE campeonato_id=? AND mes_referencia=? ORDER BY data_jogo");
     $stmtJ->execute([$cId, $filtMes]);
     $todosJogos = $stmtJ->fetchAll();
     if (!$todosJogos) continue;
 
-    $jogos       = array_values(array_filter($todosJogos, fn($j) => !$j['mes_ferias']));
-    $jogosFerias = array_values(array_filter($todosJogos, fn($j) =>  $j['mes_ferias']));
+    // amistosos: cobram só avulsas/exp, não entram no rateio das mensalistas
+    $jogos        = array_values(array_filter($todosJogos, fn($j) => !$j['mes_ferias'] && !$j['amistoso']));
+    $jogosAmist   = array_values(array_filter($todosJogos, fn($j) => !$j['mes_ferias'] &&  $j['amistoso']));
+    $jogosFerias  = array_values(array_filter($todosJogos, fn($j) =>  $j['mes_ferias']));
 
     // Custo e receita apenas de jogos normais
     $custoTotal = array_sum(array_map(fn($j) => $j['custo_jogo'] + $j['custo_tecnico'], $jogos));
 
-    // Receita de avulsas + experimentais (exclui férias)
-    $stmtRec = $db->prepare("SELECT COALESCE(SUM(p.valor),0) FROM participacoes p JOIN jogos j ON j.id=p.jogo_id WHERE j.campeonato_id=? AND j.mes_referencia=? AND p.tipo IN ('avulsa','experimental')");
+    // Receita de avulsas + experimentais (apenas jogos normais, sem férias nem amistosos)
+    $stmtRec = $db->prepare("SELECT COALESCE(SUM(p.valor),0) FROM participacoes p JOIN jogos j ON j.id=p.jogo_id WHERE j.campeonato_id=? AND j.mes_referencia=? AND COALESCE(j.mes_ferias,0)=0 AND COALESCE(j.amistoso,0)=0 AND p.tipo IN ('avulsa','experimental')");
     $stmtRec->execute([$cId, $filtMes]);
     $recAvulsas = floatval($stmtRec->fetchColumn());
 
@@ -180,6 +182,16 @@ foreach ($camps as $camp) {
     foreach ($ferias as &$f) $f['total'] = round($f['total'], 3);
     unset($f);
 
+    // Amistosos: lista de participantes cobrados (avulsa/experimental)
+    $amistososInfo = [];
+    foreach ($jogosAmist as $ja) {
+        $dataJogo = date('d/m', strtotime($ja['data_jogo']));
+        $stmtAmi = $db->prepare("SELECT a.nome, p.tipo, p.valor FROM participacoes p JOIN atletas a ON a.id=p.atleta_id WHERE p.jogo_id=? AND p.tipo IN ('avulsa','experimental') ORDER BY a.nome");
+        $stmtAmi->execute([$ja['id']]);
+        $partAmi = $stmtAmi->fetchAll();
+        $amistososInfo[] = ['data' => $dataJogo, 'participantes' => $partAmi];
+    }
+
     $totalPend = array_sum(array_column(array_filter($mensalistas, fn($m) => !$m['pago']), 'valor'))
                + array_sum(array_column(array_filter($avulsas,    fn($a) => !$a['pago']), 'total'))
                + array_sum(array_column(array_filter($ferias,     fn($f) => !$f['pago']), 'total'));
@@ -202,6 +214,7 @@ foreach ($camps as $camp) {
         'ferias'          => $ferias,
         'total_pend'      => $totalPend,
         'total_pago'      => $totalPago,
+        'amistosos'       => $amistososInfo,
         'fotos_jogos'     => (function() use ($db, $todosJogos) {
             $fotos = [];
             foreach ($todosJogos as $jg) {
@@ -210,6 +223,7 @@ foreach ($camps as $camp) {
                 $f = $sf->fetch(PDO::FETCH_ASSOC);
                 if ($f) $fotos[] = [
                     'data_jogo' => $jg['data_jogo'],
+                    'amistoso'  => !empty($jg['amistoso']),
                     'img'       => 'data:' . $f['mime'] . ';base64,' . base64_encode($f['dados']),
                 ];
             }
@@ -336,6 +350,25 @@ tr:last-child td { border-bottom: none; }
     </table>
     <?php endif; ?>
 
+    <?php if (!empty($c['amistosos'])): ?>
+    <?php foreach ($c['amistosos'] as $am): ?>
+    <table style="margin-top:12px;">
+        <tr><th colspan="2" style="background:#f0f4fa;color:#1a3f8f;text-align:left;padding:8px 12px;border-radius:8px 8px 0 0;">🤝 Amistoso — <?= $am['data'] ?> (cobrança individual, fora do rateio)</th></tr>
+        <?php if (empty($am['participantes'])): ?>
+        <tr><td colspan="2" style="color:#aaa;font-size:12px;padding:8px 12px;">Nenhuma cobrança registrada.</td></tr>
+        <?php else: ?>
+        <tr><th>Atleta</th><th>Valor</th></tr>
+        <?php foreach ($am['participantes'] as $p): ?>
+        <tr>
+            <td><?= htmlspecialchars($p['nome']) ?> <span style="font-size:10px;color:#888;">(<?= $p['tipo'] ?>)</span></td>
+            <td><?= R($p['valor']) ?></td>
+        </tr>
+        <?php endforeach; ?>
+        <?php endif; ?>
+    </table>
+    <?php endforeach; ?>
+    <?php endif; ?>
+
     <div class="camp-resumo">
         <div class="cr-box cr-pend">
             <div class="lbl">Pendente</div>
@@ -354,7 +387,10 @@ tr:last-child td { border-bottom: none; }
         <?php foreach ($c['fotos_jogos'] as $fj): ?>
             <div style="text-align:center;cursor:pointer;" onclick="abrirFoto(this.querySelector('img').src)">
                 <img src="<?= $fj['img'] ?>" style="width:320px;height:240px;object-fit:cover;border-radius:10px;border:1px solid #e5e7eb;display:block;transition:opacity .15s;" onmouseover="this.style.opacity='.85'" onmouseout="this.style.opacity='1'">
-                <div style="font-size:11px;color:#aaa;margin-top:4px;"><?= date('d/m', strtotime($fj['data_jogo'])) ?></div>
+                <div style="font-size:11px;color:#aaa;margin-top:4px;">
+                    <?= date('d/m', strtotime($fj['data_jogo'])) ?>
+                    <?php if (!empty($fj['amistoso'])): ?><span style="background:#E6F1FB;color:#1a3f8f;padding:1px 6px;border-radius:8px;font-weight:700;margin-left:4px;">Amistoso</span><?php endif; ?>
+                </div>
             </div>
         <?php endforeach; ?>
         </div>

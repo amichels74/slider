@@ -16,8 +16,9 @@ if ($method === 'GET') {
     $where  = "WHERE j.mes_referencia = ?";
     if ($campId) { $where .= " AND j.campeonato_id = ?"; $params[] = $campId; }
 
-    // Garante coluna valor_experimental
+    // Garante colunas opcionais
     try { $db->exec("ALTER TABLE jogos ADD COLUMN valor_experimental DECIMAL(10,2) DEFAULT 35.00"); } catch(Exception $e) {}
+    try { $db->exec("ALTER TABLE jogos ADD COLUMN amistoso TINYINT(1) NOT NULL DEFAULT 0"); } catch(Exception $e) {}
 
     $stmt = $db->prepare("
         SELECT j.id, j.campeonato_id, c.nome AS camp_nome, j.data_jogo,
@@ -26,6 +27,7 @@ if ($method === 'GET') {
                j.observacoes,
                (j.custo_jogo + j.custo_tecnico) AS custo_total,
                COALESCE(j.mes_ferias, 0) AS mes_ferias,
+               COALESCE(j.amistoso, 0) AS amistoso,
                (SELECT COUNT(*) FROM fotos_jogos fg WHERE fg.jogo_id = j.id) AS foto_count,
                (SELECT fg2.id FROM fotos_jogos fg2 WHERE fg2.jogo_id = j.id ORDER BY fg2.criado_em LIMIT 1) AS primeira_foto_id
         FROM jogos j
@@ -72,6 +74,7 @@ if ($method === 'POST') {
     $experimentaisIds = $input['experimentais_ids'] ?? [];
     $obs         = $input['observacoes']   ?? '';
     $mesFerias   = intval($input['mes_ferias'] ?? 0);
+    $amistoso    = intval($input['amistoso']   ?? 0);
     $presencasIds= $input['presencas_ids'] ?? [];
 
     if (!$campId || !$data) jsonResponse(['erro' => 'campeonato_id e data_jogo obrigatórios'], 400);
@@ -80,13 +83,13 @@ if ($method === 'POST') {
     $jogoId = 'j'.substr(md5(uniqid()), 0, 8);
 
     try {
-        $db->prepare("INSERT INTO jogos (id, campeonato_id, data_jogo, mes_referencia, custo_jogo, custo_tecnico, valor_avulsa, valor_experimental, observacoes, mes_ferias)
-                      VALUES (?,?,?,?,?,?,?,?,?,?)")
-           ->execute([$jogoId, $campId, $data, $mes, $custoJogo, $custoTec, $valAvulsa, $valExperimental, $obs, $mesFerias]);
+        $db->prepare("INSERT INTO jogos (id, campeonato_id, data_jogo, mes_referencia, custo_jogo, custo_tecnico, valor_avulsa, valor_experimental, observacoes, mes_ferias, amistoso)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+           ->execute([$jogoId, $campId, $data, $mes, $custoJogo, $custoTec, $valAvulsa, $valExperimental, $obs, $mesFerias, $amistoso]);
     } catch (Exception $e) {
-        $db->prepare("INSERT INTO jogos (id, campeonato_id, data_jogo, mes_referencia, custo_jogo, custo_tecnico, valor_avulsa, observacoes)
-                      VALUES (?,?,?,?,?,?,?,?)")
-           ->execute([$jogoId, $campId, $data, $mes, $custoJogo, $custoTec, $valAvulsa, $obs]);
+        $db->prepare("INSERT INTO jogos (id, campeonato_id, data_jogo, mes_referencia, custo_jogo, custo_tecnico, valor_avulsa, observacoes, amistoso)
+                      VALUES (?,?,?,?,?,?,?,?,?)")
+           ->execute([$jogoId, $campId, $data, $mes, $custoJogo, $custoTec, $valAvulsa, $obs, $amistoso]);
     }
 
     if ($mesFerias && !empty($presencasIds)) {

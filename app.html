@@ -994,6 +994,26 @@ function renderGaleria(jogoId, fotos) {
     </div>`).join('');
 }
 
+async function jcUploadFotos(jogoId, input) {
+  const status = document.getElementById('jc-upload-status');
+  const files = Array.from(input.files);
+  if (!files.length) return;
+  if (status) status.textContent = `Enviando ${files.length} foto(s)...`;
+  for (const file of files) {
+    const fd = new FormData();
+    fd.append('jogo_id', jogoId);
+    fd.append('foto', file);
+    await fetch('api/fotos.php', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + TOKEN() },
+      body: fd
+    }).catch(()=>{});
+  }
+  input.value = '';
+  if (status) status.textContent = `✅ ${files.length} foto(s) enviada(s)!`;
+  setTimeout(() => initJogoCompleto(), 1500);
+}
+
 async function uploadFotosJogo(jogoId, input) {
   const status = document.getElementById('ej-foto-status');
   const files = Array.from(input.files);
@@ -3473,6 +3493,14 @@ async function initJogoCompleto() {
         <div class="inp" style="flex:1;"><label>Valor experimental (R$)</label>
           <input type="number" id="jc-experimental" value="35.00" step="0.5"></div>
       </div>
+      <label style="display:flex;align-items:center;gap:10px;padding:10px 0 2px;cursor:pointer;">
+        <input type="checkbox" id="jc-amistoso" onchange="jcToggleAmistoso(this.checked)"
+          style="width:18px;height:18px;accent-color:#1a3f8f;cursor:pointer;">
+        <div>
+          <div style="font-size:14px;font-weight:600;color:#1a3f8f;">🤝 Amistoso</div>
+          <div style="font-size:11px;color:#aaa;">Cobra apenas das atletas selecionadas — mensalistas não entram no rateio</div>
+        </div>
+      </label>
     </div>
     <div id="jc-bloco-mens" style="display:none;margin-bottom:10px;">
       <div class="sec">Mensalistas do campeonato</div>
@@ -3492,6 +3520,12 @@ async function initJogoCompleto() {
   _jcPresentes = [];
   _jcAtletas = await api('atletas.php') || [];
   jcCarregarMensalistas();
+}
+
+function jcToggleAmistoso(on) {
+  const blocoMens = document.getElementById('jc-bloco-mens');
+  if (blocoMens) blocoMens.style.display = on ? 'none' : (_jcPresentes.length||true) ? '' : 'none';
+  // quando amistoso, custo/técnico não são usados no rateio — pode zerar ou manter
 }
 
 async function jcCarregarMensalistas() {
@@ -3596,16 +3630,34 @@ async function salvarJogoCompleto() {
   const custoTec  = parseFloat(document.getElementById('jc-tecnico')?.value||0);
   const valAvulsa = parseFloat(document.getElementById('jc-avulsa')?.value||55);
   const valExp    = parseFloat(document.getElementById('jc-experimental')?.value||35);
+  const amistoso   = document.getElementById('jc-amistoso')?.checked ? 1 : 0;
   const avulsasIds = _jcPresentes.filter(p=>p.tipo==='avulsa').map(p=>p.id);
   const expIds     = _jcPresentes.filter(p=>p.tipo==='experimental').map(p=>p.id);
   const res = await api('jogos.php', 'POST', {
     campeonato_id: campId, data_jogo: data,
     custo_jogo: custoJogo, custo_tecnico: custoTec,
     valor_avulsa: valAvulsa, valor_experimental: valExp,
-    avulsas_ids: avulsasIds, experimentais_ids: expIds, mes_ferias: 0
+    avulsas_ids: avulsasIds, experimentais_ids: expIds, mes_ferias: 0, amistoso
   });
-  if (res?.ok) { alert('Jogo salvo com sucesso!'); _jcPresentes = []; initJogoCompleto(); }
-  else alert('Erro: ' + (res?.erro||'desconhecido'));
+  if (res?.ok) {
+    _jcPresentes = [];
+    // mostra upload de fotos para o jogo recém-criado
+    const jogoId = res.jogo_id;
+    const el = document.getElementById('page-jcompleto');
+    const uploadDiv = document.createElement('div');
+    uploadDiv.style.cssText = 'margin-top:16px;background:#f0f4fa;border:1.5px dashed #c5d5ef;border-radius:14px;padding:16px;text-align:center;';
+    uploadDiv.innerHTML = `
+      <div style="font-size:14px;font-weight:600;color:#1a3f8f;margin-bottom:8px;">✅ Jogo salvo! Deseja adicionar fotos?</div>
+      <label style="display:inline-flex;align-items:center;gap:6px;background:#1a3f8f;color:white;border-radius:10px;padding:8px 18px;cursor:pointer;font-size:13px;font-weight:600;">
+        📷 Selecionar fotos
+        <input type="file" accept="image/*" multiple style="display:none;" onchange="jcUploadFotos('${jogoId}',this)">
+      </label>
+      <div id="jc-upload-status" style="font-size:12px;color:#888;margin-top:8px;"></div>
+      <button onclick="initJogoCompleto()" style="display:block;margin:12px auto 0;background:none;border:none;color:#888;font-size:12px;cursor:pointer;text-decoration:underline;">Novo jogo sem foto</button>
+    `;
+    el.appendChild(uploadDiv);
+    el.scrollTop = el.scrollHeight;
+  } else alert('Erro: ' + (res?.erro||'desconhecido'));
 }
 
 init();
