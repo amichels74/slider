@@ -521,7 +521,7 @@ async function togglePago(btn) {
     btn.style.background = novoPago ? '#EAF3DE' : '#FCEBEB';
     btn.style.color = novoPago ? '#3B6D11' : '#A32D2D';
   } else {
-    alert('Erro ao atualizar. Tente novamente.');
+    alert('Erro: ' + (res ? JSON.stringify(res) : 'sem resposta') + '\nMétodo: ' + method + '\nBody: ' + JSON.stringify(body));
   }
   btn.disabled = false; btn.style.opacity = '1';
 }
