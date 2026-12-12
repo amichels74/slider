@@ -323,8 +323,8 @@ tr:last-child td { border-bottom: none; }
                 <?php if ($e): ?>
                 <?php
                     $lbl = $e['label'];
-                    $cor = $lbl==='mensalista'?'#1a3f8f':($lbl==='experimental'?'#92400E':($lbl==='amistoso'?'#185FA5':($lbl==='avulsa'?'#854F0B':'#555')));
-                    $bg  = $lbl==='mensalista'?'#E6F1FB':($lbl==='experimental'?'#FEF3C7':($lbl==='amistoso'?'#EEF4FF':($lbl==='avulsa'?'#FAEEDA':'#f5f5f5')));
+                    $cor = $lbl==='mensalista'?'#1a3f8f':($lbl==='experimental'?'#92400E':($lbl==='amistoso'?'#185FA5':($lbl==='avulsa'?'#B0254A':'#555')));
+                    $bg  = $lbl==='mensalista'?'#E6F1FB':($lbl==='experimental'?'#FEF3C7':($lbl==='amistoso'?'#EEF4FF':($lbl==='avulsa'?'#FFE4EE':'#f5f5f5')));
                 ?>
                 <span style="display:inline-block;background:<?= $bg ?>;color:<?= $cor ?>;border-radius:6px;padding:2px 6px;font-weight:700;line-height:1.4;"><?= htmlspecialchars($lbl) ?></span><br>
                 <span style="color:#333;"><?= R($e['valor']) ?></span>
