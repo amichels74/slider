@@ -3333,17 +3333,34 @@ function abrirRelatorio() {
   mb.innerHTML = "";
   var cb = document.createElement("button"); cb.className="close"; cb.textContent="×"; cb.onclick=function(){ document.getElementById("modal-bg").style.display="none"; };
   var h = document.createElement("h2"); h.textContent="Relatorio PDF";
-  var p = document.createElement("p"); p.style.cssText="font-size:13px;color:#aaa;margin:10px 0 14px;"; p.textContent="Escolha o campeonato e o mes:";
-  var row = document.createElement("div"); row.style.cssText="display:flex;gap:8px;margin-bottom:14px;";
-  var selCamp = document.createElement("select"); selCamp.style.cssText="flex:1;padding:9px;font-size:14px;border:1.5px solid #e8e8e8;border-radius:10px;background:#fafafa;";
+  var p = document.createElement("p"); p.style.cssText="font-size:13px;color:#aaa;margin:10px 0 10px;"; p.textContent="Escolha o campeonato e os meses:";
+
+  var selCamp = document.createElement("select");
+  selCamp.style.cssText="width:100%;padding:9px;font-size:14px;border:1.5px solid #e8e8e8;border-radius:10px;background:#fafafa;margin-bottom:12px;";
   [["todos","Todos os campeonatos"],["cilTerca","CIL Terca"],["cilQuinta","CIL Quinta"],["bivolt","Bivolt 2026-1"]].forEach(function(x){ var o=document.createElement("option"); o.value=x[0]; o.textContent=x[1]; selCamp.appendChild(o); });
-  var selMes = document.createElement("select"); selMes.style.cssText="flex:1;padding:9px;font-size:14px;border:1.5px solid #e8e8e8;border-radius:10px;background:#fafafa;";
-  var hoje = new Date();
-  for (var i=0; i<6; i++) { var d=new Date(hoje.getFullYear(),hoje.getMonth()-i,1); var v=d.toISOString().slice(0,7); var o=document.createElement("option"); o.value=v; o.textContent=fmtMes(v); if(v===mes) o.selected=true; selMes.appendChild(o); }
-  row.appendChild(selCamp); row.appendChild(selMes);
+
+  var lblMes = document.createElement("div"); lblMes.style.cssText="font-size:12px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;"; lblMes.textContent="Meses";
+  var mesGrid = document.createElement("div"); mesGrid.style.cssText="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;";
+  var hoje = new Date(); var checkboxes = [];
+  for (var i=0; i<12; i++) {
+    var d=new Date(hoje.getFullYear(),hoje.getMonth()-i,1);
+    var v=d.toISOString().slice(0,7);
+    var lbl2=document.createElement("label");
+    lbl2.style.cssText="display:flex;align-items:center;gap:5px;background:#f0f4fa;border:1.5px solid #d0dff5;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:13px;font-weight:600;color:#1a3f8f;white-space:nowrap;";
+    var chk=document.createElement("input"); chk.type="checkbox"; chk.value=v; chk.style.accentColor="#1a3f8f";
+    if(v===mes) chk.checked=true;
+    checkboxes.push(chk);
+    lbl2.appendChild(chk); lbl2.appendChild(document.createTextNode(fmtMes(v)));
+    mesGrid.appendChild(lbl2);
+  }
+
   var btn = document.createElement("button"); btn.className="btn btn-p"; btn.style.width="100%"; btn.textContent="Abrir relatorio";
-  btn.onclick = function() { window.open("relatorio.php?token="+encodeURIComponent(token)+"&mes="+selMes.value+"&camp="+selCamp.value, "_blank"); };
-  mb.appendChild(cb); mb.appendChild(h); mb.appendChild(p); mb.appendChild(row); mb.appendChild(btn);
+  btn.onclick = function() {
+    var selecionados = checkboxes.filter(function(c){return c.checked;}).map(function(c){return c.value;});
+    if (!selecionados.length) { alert("Selecione pelo menos um mês."); return; }
+    window.open("relatorio.php?token="+encodeURIComponent(token)+"&meses="+selecionados.join(",")+"&camp="+selCamp.value, "_blank");
+  };
+  mb.appendChild(cb); mb.appendChild(h); mb.appendChild(p); mb.appendChild(selCamp); mb.appendChild(lblMes); mb.appendChild(mesGrid); mb.appendChild(btn);
   document.getElementById("modal-bg").style.display = "flex";
 }
 
