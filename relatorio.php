@@ -188,6 +188,7 @@ foreach ($camps as $camp) {
         'cota'            => $cotaBase,
         'n_participantes' => $nParticipantes,
         'atletas'         => $map,
+        'datas_jogos'     => array_values(array_unique(array_map(fn($j)=>$j['data_jogo'], $todosJogos))),
         'mensalistas'     => $mensalistas,
         'avulsas'         => $avulsas,
         'ferias'          => $ferias,
@@ -292,21 +293,52 @@ tr:last-child td { border-bottom: none; }
     <?php endif; ?>
 
     <?php if (!empty($c['atletas'])): ?>
-    <table>
-        <tr><th>Atleta</th><th>Detalhes por jogo</th><th>Total</th><th>Status</th></tr>
-        <?php foreach ($c['atletas'] as $atl): ?>
+    <?php
+        $datas = $c['datas_jogos'];
+        sort($datas);
+        // índice entries por data para cada atleta: entries é array of {data:'dd/mm', label, valor}
+        // precisamos mapear 'dd/mm' → entrada
+    ?>
+    <div style="overflow-x:auto;">
+    <table style="min-width:max-content;">
         <tr>
-            <td style="font-weight:600;"><?= htmlspecialchars($atl['nome']) ?></td>
-            <td style="font-size:11px;color:#555;line-height:1.7;">
-                <?php foreach ($atl['entries'] as $e): ?>
-                    <span style="white-space:nowrap;"><?= $e['data'] ?> <span style="color:#1a3f8f;font-weight:600;"><?= htmlspecialchars($e['label']) ?></span> <?= R($e['valor']) ?></span><?= !($e === end($atl['entries'])) ? ' &nbsp;·&nbsp; ' : '' ?>
-                <?php endforeach; ?>
+            <th style="min-width:140px;">Atleta</th>
+            <?php foreach ($datas as $d): ?>
+            <th style="text-align:center;min-width:90px;"><?= date('d/m', strtotime($d)) ?></th>
+            <?php endforeach; ?>
+            <th style="text-align:right;min-width:80px;">Total</th>
+            <th style="min-width:90px;">Status</th>
+        </tr>
+        <?php foreach ($c['atletas'] as $atl): ?>
+        <?php
+            // monta lookup date_fmt → entry
+            $byDate = [];
+            foreach ($atl['entries'] as $e) $byDate[$e['data']] = $e;
+        ?>
+        <tr>
+            <td style="font-weight:600;white-space:nowrap;"><?= htmlspecialchars($atl['nome']) ?></td>
+            <?php foreach ($datas as $d): ?>
+            <?php $e = $byDate[date('d/m', strtotime($d))] ?? null; ?>
+            <td style="text-align:center;font-size:11px;vertical-align:middle;">
+                <?php if ($e): ?>
+                <?php
+                    $lbl = $e['label'];
+                    $cor = $lbl==='mensalista'?'#1a3f8f':($lbl==='experimental'?'#92400E':($lbl==='amistoso'?'#185FA5':($lbl==='avulsa'?'#854F0B':'#555')));
+                    $bg  = $lbl==='mensalista'?'#E6F1FB':($lbl==='experimental'?'#FEF3C7':($lbl==='amistoso'?'#EEF4FF':($lbl==='avulsa'?'#FAEEDA':'#f5f5f5')));
+                ?>
+                <span style="display:inline-block;background:<?= $bg ?>;color:<?= $cor ?>;border-radius:6px;padding:2px 6px;font-weight:700;line-height:1.4;"><?= htmlspecialchars($lbl) ?></span><br>
+                <span style="color:#333;"><?= R($e['valor']) ?></span>
+                <?php else: ?>
+                <span style="color:#ddd;">—</span>
+                <?php endif; ?>
             </td>
-            <td style="font-weight:700;"><?= R($atl['total']) ?></td>
+            <?php endforeach; ?>
+            <td style="text-align:right;font-weight:700;white-space:nowrap;"><?= R($atl['total']) ?></td>
             <td class="<?= $atl['pago'] ? 'pago' : 'pendente' ?>"><?= $atl['pago'] ? '✅ Pago' : '❌ Pendente' ?></td>
         </tr>
         <?php endforeach; ?>
     </table>
+    </div>
     <?php endif; ?>
 
     <div class="camp-resumo">
