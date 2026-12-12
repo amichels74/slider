@@ -499,7 +499,9 @@ function fecharModal(e) {
 
 // ── NAVEGAÇÃO ─────────────────────────────────────────
 const PAGES = ['dash','jogo','fech','atl','camp','rest','lista','vigente','jcompleto'];
+let _paginaAtual = 'dash';
 async function showPage(p) {
+  _paginaAtual = p;
   document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));
   document.querySelectorAll('.nav button, .nav-bottom button').forEach(e=>e.classList.remove('active'));
   const el = document.getElementById('page-'+p);
@@ -521,6 +523,13 @@ async function showPage(p) {
   if (p==='vigente') carregarMesVigente();
   if (p==='jcompleto') initJogoCompleto();
 }
+
+// Recarrega a tela de Cobranças ao voltar para a aba
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && _paginaAtual === 'fech') {
+    carregarFechamento();
+  }
+});
 
 // ── DASHBOARD ─────────────────────────────────────────
 async function renderDash() {
