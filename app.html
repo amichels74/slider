@@ -3644,11 +3644,21 @@ async function jcAbrirEdicao(jogoId) {
         style="width:100%;padding:9px 12px;font-size:13px;border:1.5px solid #e8e8e8;border-radius:10px;background:#fafafa;margin-bottom:6px;"
         oninput="jcedFiltrar()">
       <div id="jced-busca-lista" style="background:white;border:1px solid #eee;border-radius:10px;overflow:hidden;margin-bottom:14px;"></div>
+      <div style="margin:12px 0 6px;">
+        <div style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">📷 Fotos do jogo</div>
+        <div id="jced-galeria" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;"></div>
+        <label style="display:inline-flex;align-items:center;gap:6px;background:#f0f4fa;border:1.5px dashed #c5d5ef;border-radius:10px;padding:7px 14px;cursor:pointer;font-size:13px;color:#185FA5;font-weight:600;">
+          ＋ Adicionar foto
+          <input type="file" accept="image/*" multiple style="display:none;" onchange="jcUploadFotosEdicao('${j.id}',this)">
+        </label>
+        <div id="jced-foto-status" style="font-size:12px;color:#aaa;margin-top:4px;"></div>
+      </div>
       <button class="btn btn-p" onclick="jcSalvarEdicao()" style="width:100%;">💾 Salvar alterações</button>
     </div>
   `;
   document.body.appendChild(modal);
   jcedRenderPresentes();
+  jcCarregarFotosEdicao(j.id);
 }
 
 function jcedRenderPresentes() {
@@ -3750,6 +3760,53 @@ async function jcSalvarEdicao() {
     document.getElementById('jc-edit-modal')?.remove();
     jcCarregarJogosSalvos();
   } else alert('Erro ao salvar: ' + (res?.erro||'desconhecido'));
+}
+
+async function jcCarregarFotosEdicao(jogoId) {
+  const galeria = document.getElementById('jced-galeria');
+  if (!galeria) return;
+  const fotos = await fetch('api/fotos.php?jogo_id=' + encodeURIComponent(jogoId), {
+    headers: { Authorization: 'Bearer ' + TOKEN() }
+  }).then(r=>r.json()).catch(()=>[]);
+  if (!fotos.length) { galeria.innerHTML = ''; return; }
+  galeria.innerHTML = fotos.map(f => `
+    <div style="position:relative;width:72px;height:72px;">
+      <img src="${f.url}" style="width:72px;height:72px;object-fit:cover;border-radius:8px;">
+      <button onclick="excluirFotoEdicao(${f.id},'${jogoId}')"
+        style="position:absolute;top:2px;right:2px;background:rgba(0,0,0,.55);color:white;border:none;border-radius:50%;width:20px;height:20px;font-size:12px;cursor:pointer;line-height:20px;padding:0;text-align:center;">×</button>
+    </div>`).join('');
+}
+
+async function excluirFotoEdicao(fotoId, jogoId) {
+  if (!confirm('Excluir esta foto?')) return;
+  await fetch('api/fotos.php', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN() },
+    body: JSON.stringify({ id: fotoId })
+  });
+  jcCarregarFotosEdicao(jogoId);
+}
+
+async function jcUploadFotosEdicao(jogoId, input) {
+  const status = document.getElementById('jced-foto-status');
+  const files = Array.from(input.files);
+  if (!files.length) return;
+  if (status) status.textContent = `Enviando ${files.length} foto(s)...`;
+  for (const file of files) {
+    const fd = new FormData();
+    fd.append('jogo_id', jogoId);
+    fd.append('foto', file);
+    await fetch('api/fotos.php', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + TOKEN() },
+      body: fd
+    });
+  }
+  input.value = '';
+  if (status) status.textContent = `✅ ${files.length} foto(s) enviada(s)!`;
+  setTimeout(() => { if (status) status.textContent = ''; }, 2000);
+  jcCarregarFotosEdicao(jogoId);
+  jcCarregarJogosSalvos();
 }
 
 function jcToggleAmistoso(on) {
