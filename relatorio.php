@@ -513,7 +513,8 @@ async function togglePago(btn) {
     method: method,
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
     body: JSON.stringify(body)
-  }).then(r=>r.json()).catch(()=>null);
+  }).then(r=>r.json()).catch(e=>{console.error('fetch err',e);return null;});
+  console.log('togglePago response', res, 'body', body);
   if (res && res.ok) {
     if (!d.fech_id && res.id) { d.fech_id = res.id; btn.dataset.fech = JSON.stringify(d); }
     btn.textContent = novoPago ? '✅ Pago' : '❌ Pendente';
