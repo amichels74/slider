@@ -132,8 +132,10 @@ if ($method === 'PUT') {
     $valExperimental= floatval($input['valor_experimental'] ?? 35);
     $avulsasIds       = $input['avulsas_ids']      ?? [];
     $experimentaisIds = $input['experimentais_ids'] ?? [];
+    $amistososIds     = $input['amistosos_ids']     ?? [];
     $obs         = $input['observacoes']   ?? '';
     $mesFerias   = intval($input['mes_ferias'] ?? 0);
+    $amistoso    = intval($input['amistoso']   ?? 0);
     $presencasIds= $input['presencas_ids'] ?? [];
 
     if (!$jogoId) jsonResponse(['erro' => 'id obrigatório'], 400);
@@ -141,8 +143,8 @@ if ($method === 'PUT') {
     $mes = substr($data, 0, 7);
 
     try {
-        $db->prepare("UPDATE jogos SET data_jogo=?, mes_referencia=?, custo_jogo=?, custo_tecnico=?, valor_avulsa=?, valor_experimental=?, observacoes=?, mes_ferias=? WHERE id=?")
-           ->execute([$data, $mes, $custoJogo, $custoTec, $valAvulsa, $valExperimental, $obs, $mesFerias, $jogoId]);
+        $db->prepare("UPDATE jogos SET data_jogo=?, mes_referencia=?, custo_jogo=?, custo_tecnico=?, valor_avulsa=?, valor_experimental=?, observacoes=?, mes_ferias=?, amistoso=? WHERE id=?")
+           ->execute([$data, $mes, $custoJogo, $custoTec, $valAvulsa, $valExperimental, $obs, $mesFerias, $amistoso, $jogoId]);
     } catch (Exception $e) {
         $db->prepare("UPDATE jogos SET data_jogo=?, mes_referencia=?, custo_jogo=?, custo_tecnico=?, valor_avulsa=?, observacoes=? WHERE id=?")
            ->execute([$data, $mes, $custoJogo, $custoTec, $valAvulsa, $obs, $jogoId]);
@@ -164,6 +166,13 @@ if ($method === 'PUT') {
         $stmtE = $db->prepare("INSERT IGNORE INTO participacoes (jogo_id, atleta_id, tipo, valor) VALUES (?,?,'experimental',?)");
         foreach ($experimentaisIds as $aid) {
             $stmtE->execute([$jogoId, $aid, $valExperimental]);
+        }
+        if (!empty($amistososIds)) {
+            $rateio = round(($custoJogo + $custoTec) / count($amistososIds), 2);
+            $stmtA  = $db->prepare("INSERT IGNORE INTO participacoes (jogo_id, atleta_id, tipo, valor) VALUES (?,?,'avulsa',?)");
+            foreach ($amistososIds as $aid) {
+                $stmtA->execute([$jogoId, $aid, $rateio]);
+            }
         }
     }
 

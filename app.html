@@ -3566,15 +3566,190 @@ async function jcCarregarJogosSalvos() {
       else if (isFer) badge = '<span style="background:#FEF3C7;color:#92400E;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;margin-left:6px;">Férias</span>';
       let sub = isFer ? `${nFer} presente(s)` : [nAv?nAv+' avulsa(s)':'', nExp?nExp+' exp.':''].filter(Boolean).join(' · ') || 'Sem avulsas';
       const temFoto = parseInt(j.foto_count||0) > 0;
-      return `<div class="card" style="display:flex;align-items:center;gap:12px;padding:10px 14px;margin-bottom:6px;">
-        <div style="flex:1;">
+      const jEsc = JSON.stringify(j).replace(/'/g,"\\'").replace(/"/g,'&quot;');
+      return `<div class="card" style="display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:6px;">
+        <div style="flex:1;min-width:0;">
           <div style="font-size:14px;font-weight:600;">${dataFmt}${badge}</div>
-          <div style="font-size:11px;color:#888;margin-top:2px;">${sub}${temFoto?' · 📎':''}</div>
+          <div style="font-size:11px;color:#888;margin-top:2px;">${sub}${temFoto?' · 📎':''} &nbsp;·&nbsp; <span style="color:#aaa;">R$ ${(parseFloat(j.custo_jogo||0)+parseFloat(j.custo_tecnico||0)).toFixed(2)}</span></div>
         </div>
-        <div style="font-size:12px;color:#aaa;">R$ ${parseFloat(j.custo_jogo||0)+parseFloat(j.custo_tecnico||0)} total</div>
+        <button onclick="jcAbrirEdicao('${j.id}')" style="background:#f0f4fa;border:1px solid #d0dff5;color:#1a3f8f;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;white-space:nowrap;">✏️ Editar</button>
+        <button onclick="jcExcluir('${j.id}')" style="background:#fff0f0;border:1px solid #fcc;color:#c0392b;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;">🗑️</button>
       </div>`;
     }).join('')}
   `;
+}
+
+async function jcExcluir(jogoId) {
+  if (!confirm('Excluir este jogo e todas as participações? Esta ação não pode ser desfeita.')) return;
+  const res = await fetch('api/jogos.php?id='+jogoId, { method:'DELETE', headers:{Authorization:'Bearer '+TOKEN()} }).then(r=>r.json()).catch(()=>({}));
+  if (res?.ok) jcCarregarJogosSalvos();
+  else alert('Erro ao excluir: ' + (res?.erro||'desconhecido'));
+}
+
+let _jcEditId = null;
+let _jcEditPresentes = [];
+
+async function jcAbrirEdicao(jogoId) {
+  // busca o jogo atualizado
+  const campId = document.getElementById('jc-camp')?.value;
+  const mes    = document.getElementById('jc-mes')?.value;
+  const jogos  = await api('jogos.php?camp='+campId+'&mes='+mes) || [];
+  const j = jogos.find(x=>x.id===jogoId);
+  if (!j) return;
+
+  _jcEditId = jogoId;
+  const isAmist = parseInt(j.amistoso||0);
+  const isFer   = parseInt(j.mes_ferias||0);
+  // monta presentes a partir dos dados do jogo
+  _jcEditPresentes = [];
+  if (isFer) {
+    (j.presencas||[]).forEach(a => _jcEditPresentes.push({id:String(a.atleta_id||a.id), nome:a.nome, tipo:'ferias'}));
+  } else if (isAmist) {
+    (j.avulsas||[]).forEach(a => _jcEditPresentes.push({id:String(a.atleta_id||a.id), nome:a.nome, tipo:'amistoso'}));
+  } else {
+    (j.avulsas||[]).forEach(a => _jcEditPresentes.push({id:String(a.atleta_id||a.id), nome:a.nome, tipo:a.tipo||'avulsa'}));
+  }
+
+  const modal = document.createElement('div');
+  modal.id = 'jc-edit-modal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:300;overflow-y:auto;padding:20px;';
+  const dataFmt = new Date(j.data_jogo+'T12:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',weekday:'long'});
+  modal.innerHTML = `
+    <div style="background:white;border-radius:16px;padding:20px;max-width:520px;margin:0 auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <div style="font-size:16px;font-weight:700;color:#1a3f8f;">✏️ Editar jogo — ${dataFmt}</div>
+        <button onclick="document.getElementById('jc-edit-modal').remove()" style="background:none;border:none;font-size:22px;color:#aaa;cursor:pointer;">✕</button>
+      </div>
+      <div class="inp"><label>Data do jogo</label>
+        <input type="date" id="jced-data" value="${j.data_jogo}"></div>
+      <div style="display:flex;gap:8px;">
+        <div class="inp" style="flex:1;"><label>Custo jogo (R$)</label>
+          <input type="number" id="jced-custo" value="${parseFloat(j.custo_jogo||0).toFixed(2)}" step="0.5"></div>
+        <div class="inp" style="flex:1;"><label>Técnico (R$)</label>
+          <input type="number" id="jced-tecnico" value="${parseFloat(j.custo_tecnico||0).toFixed(2)}" step="0.5"></div>
+      </div>
+      ${!isAmist && !isFer ? `<div style="display:flex;gap:8px;">
+        <div class="inp" style="flex:1;"><label>Valor avulsa (R$)</label>
+          <input type="number" id="jced-avulsa" value="${parseFloat(j.valor_avulsa||55).toFixed(2)}" step="0.5"></div>
+        <div class="inp" style="flex:1;"><label>Valor experimental (R$)</label>
+          <input type="number" id="jced-experimental" value="${parseFloat(j.valor_experimental||35).toFixed(2)}" step="0.5"></div>
+      </div>` : ''}
+      <label style="display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer;">
+        <input type="checkbox" id="jced-amistoso" ${isAmist?'checked':''} style="width:18px;height:18px;accent-color:#1a3f8f;">
+        <span style="font-size:13px;font-weight:600;color:#1a3f8f;">🤝 Amistoso</span>
+      </label>
+      <div style="font-size:11px;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:1px;margin:12px 0 6px;">Atletas presentes</div>
+      <div id="jced-presentes" style="background:#f8f8f8;border:1px solid #eee;border-radius:12px;padding:4px 8px;margin-bottom:10px;min-height:40px;"></div>
+      <input id="jced-busca" type="search" placeholder="Buscar atleta para adicionar..."
+        style="width:100%;padding:9px 12px;font-size:13px;border:1.5px solid #e8e8e8;border-radius:10px;background:#fafafa;margin-bottom:6px;"
+        oninput="jcedFiltrar()">
+      <div id="jced-busca-lista" style="background:white;border:1px solid #eee;border-radius:10px;overflow:hidden;margin-bottom:14px;"></div>
+      <button class="btn btn-p" onclick="jcSalvarEdicao()" style="width:100%;">💾 Salvar alterações</button>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  jcedRenderPresentes();
+}
+
+function jcedRenderPresentes() {
+  const el = document.getElementById('jced-presentes');
+  if (!el) return;
+  const isAmist = document.getElementById('jced-amistoso')?.checked;
+  const custoJ  = parseFloat(document.getElementById('jced-custo')?.value||0);
+  const custoT  = parseFloat(document.getElementById('jced-tecnico')?.value||0);
+  const nAmist  = _jcEditPresentes.filter(p=>p.tipo==='amistoso').length;
+  const rateio  = nAmist > 0 ? ((custoJ+custoT)/nAmist) : 0;
+  if (!_jcEditPresentes.length) { el.innerHTML = '<div style="padding:10px;font-size:12px;color:#bbb;">Nenhuma atleta adicionada.</div>'; return; }
+  el.innerHTML = _jcEditPresentes.map(p => {
+    const isAm = p.tipo==='amistoso';
+    const bg  = isAm?'#f0f4fa':p.tipo==='experimental'?'#FEF3C7':p.tipo==='mensalista'?'#E6F1FB':'#FAEEDA';
+    const cor = isAm?'#1a3f8f':p.tipo==='experimental'?'#92400E':p.tipo==='mensalista'?'#1a3f8f':'#854F0B';
+    const lbl = isAm?`rateio · ${R(rateio)}`:p.tipo;
+    return `<div class="row" style="padding:7px 6px;gap:8px;">
+      <div class="av" style="background:${bg};color:${cor};width:32px;height:32px;font-size:11px;">${ini(p.nome)}</div>
+      <div style="flex:1;font-size:13px;">${p.nome}</div>
+      <div style="font-size:10px;background:${bg};color:${cor};padding:2px 7px;border-radius:10px;font-weight:700;">${lbl}</div>
+      <button onclick="jcedRemover('${p.id}')" style="background:none;border:none;font-size:16px;color:#ccc;cursor:pointer;padding:0 2px;">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function jcedRemover(id) {
+  _jcEditPresentes = _jcEditPresentes.filter(p=>String(p.id)!==String(id));
+  jcedRenderPresentes();
+}
+
+function jcedFiltrar() {
+  const q = (document.getElementById('jced-busca')?.value||'').toLowerCase();
+  const el = document.getElementById('jced-busca-lista');
+  if (!q || !el) return;
+  const presIds = new Set(_jcEditPresentes.map(p=>String(p.id)));
+  const filtered = (_jcAtletas||[]).filter(a=>!presIds.has(String(a.id))&&a.nome.toLowerCase().includes(q)).slice(0,8);
+  if (!filtered.length) { el.innerHTML = '<div style="padding:10px;font-size:12px;color:#bbb;">Nenhuma encontrada.</div>'; return; }
+  el.innerHTML = filtered.map(a => {
+    const esc = a.nome.replace(/'/g,"\\'");
+    return `<div class="row" style="padding:8px 12px;gap:8px;cursor:pointer;" onclick="jcedAdicionar('${a.id}','${esc}')">
+      <div class="av" style="background:#f0f0f4;color:#555;width:32px;height:32px;font-size:11px;">${ini(a.nome)}</div>
+      <div style="flex:1;font-size:13px;">${a.nome}</div>
+      <div style="font-size:20px;color:#1a3f8f;font-weight:300;">+</div>
+    </div>`;
+  }).join('');
+}
+
+function jcedAdicionar(id, nome) {
+  const isAmist = document.getElementById('jced-amistoso')?.checked;
+  const tipo = isAmist ? 'amistoso' : 'avulsa';
+  if (!isAmist) {
+    // mostra picker tipo
+    const picker = document.createElement('div');
+    picker.id = 'jced-picker';
+    picker.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:400;display:flex;align-items:center;justify-content:center;';
+    const esc = nome.replace(/'/g,"\\'");
+    picker.innerHTML = `<div style="background:white;border-radius:14px;padding:18px;width:260px;">
+      <div style="font-weight:700;color:#1a3f8f;margin-bottom:12px;">${nome}</div>
+      <button class="btn" style="width:100%;margin-bottom:6px;background:#E6F1FB;color:#1a3f8f;" onclick="jcedConfirmar('${id}','${esc}','mensalista')">👥 Mensalista</button>
+      <button class="btn" style="width:100%;margin-bottom:6px;background:#FAEEDA;color:#854F0B;" onclick="jcedConfirmar('${id}','${esc}','avulsa')">💳 Avulsa</button>
+      <button class="btn" style="width:100%;margin-bottom:10px;background:#FEF3C7;color:#92400E;" onclick="jcedConfirmar('${id}','${esc}','experimental')">🧪 Experimental</button>
+      <button class="btn" style="width:100%;font-size:11px;color:#aaa;" onclick="document.getElementById('jced-picker').remove()">Cancelar</button>
+    </div>`;
+    document.body.appendChild(picker);
+    return;
+  }
+  jcedConfirmar(id, nome, 'amistoso');
+}
+
+function jcedConfirmar(id, nome, tipo) {
+  document.getElementById('jced-picker')?.remove();
+  _jcEditPresentes = _jcEditPresentes.filter(p=>String(p.id)!==String(id));
+  _jcEditPresentes.push({id:String(id), nome, tipo});
+  const busca = document.getElementById('jced-busca');
+  if (busca) busca.value = '';
+  document.getElementById('jced-busca-lista').innerHTML = '';
+  jcedRenderPresentes();
+}
+
+async function jcSalvarEdicao() {
+  const data     = document.getElementById('jced-data')?.value;
+  const custoJogo= parseFloat(document.getElementById('jced-custo')?.value||0);
+  const custoTec = parseFloat(document.getElementById('jced-tecnico')?.value||0);
+  const valAv    = parseFloat(document.getElementById('jced-avulsa')?.value||55);
+  const valExp   = parseFloat(document.getElementById('jced-experimental')?.value||35);
+  const amistoso = document.getElementById('jced-amistoso')?.checked ? 1 : 0;
+  const avulsasIds     = _jcEditPresentes.filter(p=>p.tipo==='avulsa').map(p=>p.id);
+  const expIds         = _jcEditPresentes.filter(p=>p.tipo==='experimental').map(p=>p.id);
+  const amistososIds   = _jcEditPresentes.filter(p=>p.tipo==='amistoso').map(p=>p.id);
+  const mensalistasIds = _jcEditPresentes.filter(p=>p.tipo==='mensalista').map(p=>p.id);
+  const res = await api('jogos.php', 'PUT', {
+    id: _jcEditId, data_jogo: data,
+    custo_jogo: custoJogo, custo_tecnico: custoTec,
+    valor_avulsa: valAv, valor_experimental: valExp,
+    avulsas_ids: avulsasIds, experimentais_ids: expIds,
+    amistosos_ids: amistososIds, amistoso
+  });
+  if (res?.ok) {
+    document.getElementById('jc-edit-modal')?.remove();
+    jcCarregarJogosSalvos();
+  } else alert('Erro ao salvar: ' + (res?.erro||'desconhecido'));
 }
 
 function jcToggleAmistoso(on) {
