@@ -506,8 +506,8 @@ async function togglePago(btn) {
     method = 'PUT';
     body = { id: d.fech_id, pago: novoPago };
   } else {
-    method = 'PATCH';
-    body = { atleta_id: d.atleta_id, campeonato_id: d.campeonato_id, mes: d.mes, valor: d.valor, pago: novoPago };
+    method = 'POST';
+    body = { action: 'toggle_pago', atleta_id: d.atleta_id, campeonato_id: d.campeonato_id, mes: d.mes, valor: d.valor, pago: novoPago };
   }
   var res = await fetch('api/fechamento.php', {
     method: method,

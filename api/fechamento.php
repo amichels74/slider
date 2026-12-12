@@ -3,6 +3,7 @@ require_once 'config.php';
 checkAuth();
 $db = getDB();
 $method = $_SERVER['REQUEST_METHOD'];
+$_body  = json_decode(file_get_contents('php://input'), true) ?? [];
 
 function calcularValorAtleta($db, $atletaId, $campId, $mes, $cotaCheia, $jogos) {
     $stmt = $db->prepare("SELECT status, status_desde FROM inscricoes WHERE atleta_id = ? AND campeonato_id = ?");
@@ -268,7 +269,7 @@ if ($method === 'GET') {
 }
 
 if ($method === 'POST') {
-    $input = json_decode(file_get_contents('php://input'), true);
+    $input = $_body;
     $mes   = $input['mes'] ?? date('Y-m');
 
     $existe = $db->prepare("SELECT COUNT(*) FROM fechamentos WHERE mes_referencia = ?");
@@ -368,7 +369,7 @@ if ($method === 'POST') {
 }
 
 if ($method === 'PUT') {
-    $input = json_decode(file_get_contents('php://input'), true);
+    $input = $_body;
     $id    = intval($input['id']   ?? 0);
     $pago  = intval($input['pago'] ?? 0);
     if (!$id) jsonResponse(['erro' => 'id obrigatório'], 400);
@@ -377,9 +378,11 @@ if ($method === 'PUT') {
     jsonResponse(['ok' => true]);
 }
 
-// PATCH: upsert pago por atleta+campeonato+mes (sem precisar de id)
+if ($method === 'POST' && ($_body['action'] ?? '') === 'toggle_pago') {
+    $method = 'PATCH';
+}
 if ($method === 'PATCH') {
-    $input        = json_decode(file_get_contents('php://input'), true);
+    $input        = $_body;
     $atletaId     = $input['atleta_id']     ?? '';
     $campeonatoId = $input['campeonato_id'] ?? '';
     $mes          = $input['mes']           ?? '';
